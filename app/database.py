@@ -33,7 +33,7 @@ def init_db() -> None:
         from sqlalchemy import inspect
         columns = {c["name"] for c in inspect(engine).get_columns("servicenow_group_mappings")}
         with engine.begin() as conn:
-            for column, max_length in (("group_name", 200), ("group_email", 255)):
+            for column, max_length in (("group_name", 200), ("group_email", 255), ("instance_url", 255)):
                 if column not in columns:
                     conn.exec_driver_sql(f"ALTER TABLE servicenow_group_mappings ADD COLUMN {column} VARCHAR({max_length}) NOT NULL DEFAULT ''")
 
