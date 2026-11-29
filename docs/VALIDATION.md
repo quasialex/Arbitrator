@@ -115,3 +115,29 @@ Subsequent refinement permits exact normalized title matches with positively ove
 Both revised High-confidence-only scenarios measured 3 TP, 0 FP, 9 FN and 228 TN (100% precision, 25% recall, 40% F1). This small sample does not establish reliable field precision. Timing differences between runs are descriptive, not evidence of a controlled performance improvement. Neither revised scenario meets both 90% thresholds.
 
 Remaining ambiguity: identical generic titles can describe different issues; semantic equivalence of differently worded titles is not established; shared CVEs in grouped records cannot determine which remediation unit corresponds; different explicit URL paths remain excluded until service-wide scope can be verified; unknown aliases remain unresolved. Do not relax identity or location contradictions merely to meet a metric. The challenge now serves as a development diagnostic, not a held-out test; independent labeling on a separate dataset remains necessary. Neither all-candidate scenario is expected to meet both 90% thresholds.
+
+## Structured correlation evidence (additional experiment)
+
+Optional organization-normalized columns on generic CSV and Nessus CSV imports support `component_instance`, `affected_object`, `weakness_id` (CWE identifier) and `correlation_scope` (`component` or `endpoint`). These are enrichment fields, not claimed to be native Nessus export columns. Component and object identifiers must be stable, case-sensitive identifiers in a common organizational namespace; product names, generic descriptions and CVE overlap alone do not establish instance identity. Missing or invalid values provide no evidence. The original source identity and fingerprints remain unchanged. Context is retained per observation; observation deduplication distinguishes different context values. Only consistent, nonempty context across the latest imported batch is used. A new batch without context does not silently inherit old context.
+
+The matcher excludes explicitly conflicting component/object/weakness identifiers when both sources provide normalized context. A same-location match with explicit common component, affected object, weakness and scope may be suggested at Review confidence even if titles differ. Distinct URL paths can be considered at Review only when both sources explicitly declare the same component instance and component scope, have identical known port and transport, and share one identical CVE. Conflicting CVEs, ports, transports and unverified asset identities remain excluded. No automatic merges, state changes or finding-level identity confirmation are introduced. Context is source-supplied and not independently verified; analysts must assess its correctness.
+
+A separate developer-authored synthetic experiment (`sample_data/correlation_evidence_challenge.json`, 31 records, 228 cross-source pairs, 10 positives) models enriched assessments. The original 1,000-record benchmark and frozen 32-record challenge are unchanged. Compare the same enriched fixture with its optional columns omitted (ablation) versus included, and repeat with/without explicitly verified synthetic asset links. The ground truth, titles, CVEs, locations and pair universe stay the same across all four scenarios.
+
+```bash
+python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --without-context
+python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --without-context --confirm-aliases
+python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3
+python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --confirm-aliases
+```
+
+Pre-execution expectations (not measured):
+
+| Context | Identity scenario | TP | FP | FN | TN |
+|---|---|---:|---:|---:|---:|
+| Omitted | Unassisted | 5 | 2 | 5 | 216 |
+| Omitted | Verified links | 6 | 2 | 4 | 216 |
+| Included | Unassisted | 8 | 1 | 2 | 217 |
+| Included | Verified links | 9 | 1 | 1 | 217 |
+
+The intentionally unresolved alias remains a false negative, and two distinct root causes with identical coarse context remain a false-positive candidate. Even a numerical threshold pass in the assisted enriched scenario would be conditional on correct supplied context and verified identity. The older challenge's missing evidence cannot be inferred reliably. This experiment is not a representative or independently labeled dataset; it demonstrates a conditional capability and its remaining failure modes, not attainment of the independent validation objective. Enrichment and identity verification effort are excluded from evaluation timing.
