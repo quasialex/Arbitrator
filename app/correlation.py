@@ -4,13 +4,12 @@ The canonical per-source finding identities are deliberately unchanged. Differen
 scanner plugins are *candidates* for analyst review when evidence overlaps.
 """
 from __future__ import annotations
-import re
 from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 from app.models import Finding
+from app.importers import normalize_cves
 
-_CVE=re.compile(r'CVE-\d{4}-\d{4,}',re.IGNORECASE)
 
 @dataclass(frozen=True)
 class Candidate:
@@ -20,7 +19,7 @@ class Candidate:
 
 
 def _cves(text: str | None)->set[str]:
-    return {x.upper() for x in _CVE.findall(text or '')}
+    return set(filter(None, normalize_cves(text).split(', ')))
 
 
 def _title(text: str)->str:
