@@ -436,3 +436,12 @@ body>main.content>p:first-of-type{text-align:center}
 .dashboard-outcome-grid .metric-value {font-size:26px;}
 .dashboard-outcome-grid .metric-label {overflow-wrap:anywhere;}
 .dashboard-outcomes {margin-bottom:21px;}
+
+/* Keep identity review fields inside the panel when rationale textareas resize. */
+.asset-reconciliation {min-width:0;}
+.asset-reconciliation details,
+.asset-reconciliation .history-item > div {min-width:0;max-width:100%;}
+.asset-reconciliation .history-item {grid-template-columns:15px minmax(0,1fr);}
+.asset-reconciliation .upload-form {min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr);}
+.asset-reconciliation .upload-form > * {min-width:0;max-width:100%;}
+.asset-reconciliation .upload-form textarea {width:100%;max-width:100%;box-sizing:border-box;resize:vertical;}
