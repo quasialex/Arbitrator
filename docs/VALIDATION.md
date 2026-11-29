@@ -8,7 +8,7 @@
 - `scripts.benchmark_correlation` constructs **1,000** synthetic CSV finding instances, divided into two named assessment sources, with **500 labeled paired comparisons**. The synthetic evaluation deliberately includes identical issue/service matches, same-CVE different-service candidates, unresolved asset aliases, and unrelated findings. Timing excludes database initialization.
 - `scripts.verify_sqlite_backup` demonstrates non-destructive SQLite backup and restore validation using the native online backup API and content integrity checks.
 
-## Measured synthetic results (three local runs)
+## Historical synthetic baseline (three local runs)
 
 | Measure | Result |
 |---|---:|
@@ -27,6 +27,33 @@ The commands above can reproduce synthetic benchmarks and backup checks. CI uplo
 
 ## Interpretation and limitations
 
-These ratios are **designed fixture properties**, not representative field accuracy. A same-CVE match on distinct ports is intentionally flagged for human review; the metric counts it as a candidate false positive against strict underlying-issue labels. An alternate hostname for the same underlying asset that is not explicitly reconciled becomes a false negative. **The application never auto-merges candidates.** Runtime will vary by host, Python version, storage, and background load. No production claims can be made from repeated runs on a synthetic truth set.
+These ratios are **designed fixture properties**, not representative field accuracy. The historical matcher flagged same-CVE matches on distinct ports for human review; those suggestions were false positives against strict underlying-issue labels. The revised matcher excludes explicit conflicts in ports, transports, paths and nonoverlapping populated CVE lists. Missing location information is not a contradiction and can still support a Review candidate. An alternate hostname for the same underlying asset that is not explicitly reconciled becomes a false negative. **The application never auto-merges candidates.** Runtime will vary by host, Python version, storage, and background load. No production claims can be made from repeated runs on a synthetic truth set.
 
 Before production use, complete independent validation, security review, accessibility testing and recovery exercises.
+
+## Revised candidate matching evaluation
+
+Run both scenarios on the unchanged 1,000-record dataset:
+
+```bash
+python -m scripts.benchmark_correlation --records 1000 --runs 3
+python -m scripts.benchmark_correlation --records 1000 --runs 3 --confirm-aliases
+````
+
+Measured on the developer's local Linux system (Python 3.14.4, 29 November 2026), three runs per revised scenario. These results reproduce the expected fixture counts; they are not independently verified field results:
+
+| Scenario | TP | FP | FN | TN | Precision | Recall |
+|---|---:|---:|---:|---:|---:|---:|
+| Historical matcher | 350 | 50 | 50 | 50 | 87.5% | 87.5% |
+| Revised, unresolved aliases | 350 | 0 | 50 | 100 | 100% | 87.5% |
+| Revised, verified synthetic aliases | 400 | 0 | 0 | 100 | 100% | 100% |
+
+| Timing / F1 | Historical baseline | Revised, unresolved aliases | Revised, verified synthetic aliases |
+|---|---:|---:|---:|
+| Median import time | 2696 ms | 1031.04 ms | 1048.26 ms |
+| Median candidate evaluation | 398 ms | 203.98 ms | 202.86 ms |
+| F1 | 87.5% | 93.33% | 100% |
+
+The project acceptance target is at least 90% precision **and** recall against independently labeled finding matches. Unassisted synthetic precision exceeds the target but recall remains 87.5%. The assisted synthetic scenario exceeds both numerical thresholds conditional on verified identity links. Neither establishes achievement on an independent held-out dataset. Historical timing is provided for context, not as a controlled speedup measurement.
+
+The assisted scenario confirms known synthetic alias pairs through the same audited review service used by the application. It assumes independent identity verification; it is not a measurement of automatic discovery or an estimate of analyst accuracy. Identity verification and review time is excluded from the candidate evaluation timer. Results are limited to the 500 labeled pairs rather than all possible pairs and should not be generalized to production environments. Candidate suggestions do not merge findings or change governance state.

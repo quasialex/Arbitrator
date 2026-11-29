@@ -13,8 +13,11 @@ def test_synthetic_benchmark_reproducible_truth_and_metrics(tmp_path):
     assert len(a.splitlines()) == len(b.splitlines()) == 51
     metrics = evaluate(100, output_dir=tmp_path)
     assert metrics['records'] == 100
-    assert metrics['confusion'] == {'tp': 35, 'fp': 5, 'fn': 5, 'tn': 5}
-    assert metrics['precision'] == metrics['recall'] == metrics['f1'] == 0.875
+    assert metrics['identity_scenario'] == 'unresolved aliases'
+    assert metrics['confusion'] == {'tp': 35, 'fp': 0, 'fn': 5, 'tn': 10}
+    assert metrics['precision'] == 1.0
+    assert metrics['recall'] == 0.875
+    assert metrics['f1'] == 0.9333
     assert (tmp_path/'ground_truth.json').is_file()
 
 
