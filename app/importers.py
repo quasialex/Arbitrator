@@ -196,22 +196,33 @@ def _json_document(data: bytes):
         raise ImportValidationError("Invalid UTF-8 JSON input") from exc
 
 
-def _asset_from_target(target: str) -> tuple[str, str]:
-    """Extract normalized hostname and service path without network operations."""
+def _asset_from_target(target: str) -> tuple[str, str, str, str]:
+    """Extract hostname, path, explicit port and scheme without network access."""
     from urllib.parse import urlsplit
+
     target = target.strip()
-    if "://" in target:
-        try:
-            parsed = urlsplit(target)
-            if not parsed.hostname:
-                raise ValueError("URL lacks host")
-            hostname = normalize_asset(parsed.hostname)
-            port = str(parsed.port) if parsed.port else ""
-            location = (parsed.path or "/") + ("?" + parsed.query if parsed.query else "")
-            return hostname, ((port + "/tcp | " if port else "") + location)[:200]
-        except ValueError as exc:
-            raise ImportValidationError("Invalid target URL") from exc
-    return normalize_asset(target), ""
+    try:
+        return str(ipaddress.ip_address(target)), "", "", ""
+    except ValueError:
+        pass
+
+    try:
+        parsed = urlsplit(target if "://" in target else "//" + target)
+        if not parsed.hostname:
+            raise ValueError("Target lacks hostname")
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError("Target contains credentials")
+        hostname = normalize_asset(parsed.hostname)
+        scheme = parsed.scheme.lower()
+        port = str(parsed.port) if parsed.port is not None else ""
+        if port == "0":
+            raise ValueError("Invalid service port")
+        path = parsed.path or ("/" if scheme in {"http", "https"} else "")
+        if parsed.query:
+            path += "?" + parsed.query
+        return hostname, path[:200], port, scheme
+    except ValueError as exc:
+        raise ImportValidationError("Invalid target URL or service address") from exc
 
 
 def parse_nuclei_jsonl(data: bytes) -> list[FindingInput]:
@@ -240,11 +251,38 @@ def parse_nuclei_jsonl(data: bytes) -> list[FindingInput]:
                 raise ValueError("template-id is required")
             title = str(info.get("name") or template_id).strip()
             target = str(event.get("matched-at") or event.get("host") or event.get("url") or "")
-            asset, path = _asset_from_target(str(event.get("host") or target))
-            if "://" in target:
-                match_asset, match_path = _asset_from_target(target)
-                if match_asset == asset and match_path:
-                    path = match_path
+            asset, path, host_port, host_scheme = _asset_from_target(
+                str(event.get("host") or target)
+            )
+            match_asset, match_path, match_port, match_scheme = _asset_from_target(target)
+            if match_asset != asset:
+                raise ValueError("matched-at hostname differs from host")
+            path = match_path or path
+            scheme = match_scheme or host_scheme or str(event.get("scheme") or "").lower()
+
+            # matched-at is the actual match; the host is a scan target and
+            # may be less specific. Check the port against explicit match data.
+            port = match_port or host_port
+            raw_port = event.get("port")
+            if raw_port is not None and raw_port != "":
+                explicit_port = str(raw_port).strip()
+                if not re.fullmatch(r"[0-9]{1,5}", explicit_port):
+                    raise ValueError("Invalid service port")
+                if not 1 <= int(explicit_port) <= 65535:
+                    raise ValueError("Invalid service port")
+                if port and int(explicit_port) != int(port):
+                    raise ValueError("Conflicting service ports")
+                port = str(int(explicit_port))
+            if not port:
+                port = {"http": "80", "https": "443"}.get(scheme, "")
+
+            scan_type = str(event.get("type") or "").lower()
+            if scan_type in {"http", "ssl", "tcp"} or scheme in {"http", "https", "tcp"}:
+                protocol = "tcp"
+            elif scan_type == "udp" or scheme == "udp":
+                protocol = "udp"
+            else:
+                protocol = ""
             classification = info.get("classification") or {}
             if not isinstance(classification, dict):
                 classification = {}
@@ -255,7 +293,7 @@ def parse_nuclei_jsonl(data: bytes) -> list[FindingInput]:
             from app.source_adapters import _when
             event_meta = {k: event.get(k) for k in (
                 'template', 'template-id', 'template-url', 'matcher-name',
-                'extractor-name', 'type', 'ip', 'port', 'timestamp', 'matched-at',
+                'extractor-name', 'type', 'ip', 'port', 'scheme', 'timestamp', 'matched-at',
                 'matcher-status', 'extracted-results', 'host', 'path', 'url')
                 if k in event}
             event_meta['info'] = {k: info.get(k) for k in (
@@ -266,7 +304,8 @@ def parse_nuclei_jsonl(data: bytes) -> list[FindingInput]:
                 plugin_id=template_id[:120], description=_json_text(info.get("description")),
                 remediation=_json_text(info.get("remediation")),
                 evidence=_json_text(evidence), cve=str(cve)[:64],
-                path=path, detected_at=_when(event.get('timestamp')),
+                port=port, protocol=protocol, path=path,
+                detected_at=_when(event.get('timestamp')),
                 source_metadata=event_meta,
             ))
         except (ValueError, TypeError, ImportValidationError) as exc:

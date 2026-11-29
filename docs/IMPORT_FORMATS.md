@@ -4,10 +4,12 @@
 |---|---|---|
 | Generic consultant CSV | Asset/Host, Finding/Title, Severity | Optional plugin/rule ID, CVE, evidence, description, remediation, port, protocol, path; supports common consultant column layouts |
 | Nessus CSV | Host/IP, plugin/title, risk/severity | Numeric risk 0–4 recognized for Nessus; source columns retained in observation metadata |
-| Nuclei JSONL | `template-id`, `info.name`, `info.severity`, `host`/`matched-at` | URL location and template metadata retained where available |
+| Nuclei JSONL | `template-id`, `info.name`, `info.severity`, `host`/`matched-at` | Service port, transport, URL path and template metadata retained where available |
 | PlexTrac PTRAC (JSON content) | `flaws_array` or `findings`, title, severity, affected assets | Multiple affected assets yield separate observations; not all vendor-specific backup formats are supported |
 | Tenable API export | Plugin, asset, severity, detection information | Uses configured credentials, filters and chunked export; retains plugin CVEs (full source value in observation metadata and complete IDs within the 64-character summary); live service validation remains outstanding |
 
 Each parsed row becomes a source-scoped vulnerability definition (plugin ID or stable fallback), a global asset record when new, a tracked finding instance, and an observation linked to the selected assessment/import batch. Imported owner labels are metadata, not trustworthy assignment authority. No low/informational records are silently dropped. Validation rejects missing severity rather than silently creating an `Unknown` severity.
+
+Nuclei service locations include explicit ports or HTTP/HTTPS default ports. SSL and HTTP records use TCP; JavaScript records retain the port without assuming a transport. Conflicting port metadata and mismatched target hostnames are rejected. Normalized service locations contribute to finding fingerprints, so existing Nuclei records imported before this change may need manual reconciliation before reimporting. No existing findings are rewritten automatically.
 
 Additional legacy input parsers may exist internally for backward compatibility but are **not public UI formats**.
