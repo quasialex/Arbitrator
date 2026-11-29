@@ -335,6 +335,7 @@ class ServiceNowGroupMapping(Base):
     group_sys_id: Mapped[str] = mapped_column(String(32), nullable=False)
     group_name: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     group_email: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    instance_url: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     team: Mapped[Owner] = relationship()
 
 

@@ -16,7 +16,7 @@ def _ident(value):
     return value.lower()
 
 
-def configure_group(session: Session, team_id:int,group_sys_id:str,group_name:str="",group_email:str=""):
+def configure_group(session: Session, team_id:int,group_sys_id:str,group_name:str="",group_email:str="",*,instance_url:str=""):
     _ident(group_sys_id)
     if not session.get(Owner,team_id): raise ConnectorError('Unknown remediation team')
     row=session.get(ServiceNowGroupMapping,team_id)
@@ -24,7 +24,8 @@ def configure_group(session: Session, team_id:int,group_sys_id:str,group_name:st
         row.group_sys_id=group_sys_id.lower()
         row.group_name=group_name[:200]
         row.group_email=group_email[:255]
-    else: session.add(ServiceNowGroupMapping(team_id=team_id,group_sys_id=group_sys_id.lower(),group_name=group_name[:200],group_email=group_email[:255]))
+        row.instance_url=instance_url
+    else: session.add(ServiceNowGroupMapping(team_id=team_id,group_sys_id=group_sys_id.lower(),group_name=group_name[:200],group_email=group_email[:255],instance_url=instance_url))
     session.commit()
 
 
@@ -36,19 +37,26 @@ def describe_state(value) -> str:
 
 def create_incident(session:Session, finding_id:int, user_id:int,client=None,credential_user_id:int|None=None):
     existing=session.get(ServiceNowIncidentLink,finding_id)
-    if existing: return existing
+    if existing:
+        instance=read_servicenow_credentials(session,credential_user_id or user_id)['instance_url']
+        if instance!=existing.instance_url:
+            raise ConnectorError('The linked incident belongs to a different instance')
+        return existing
     finding=session.get(Finding,finding_id)
     if not finding: raise ConnectorError('Finding not found')
     if not finding.assigned_owner_id: raise ConnectorError('Assign a remediation team first')
     mapping=session.get(ServiceNowGroupMapping,finding.assigned_owner_id)
     if not mapping: raise ConnectorError('Map this remediation team to a ServiceNow group under Integrations')
+    instance=read_servicenow_credentials(session,credential_user_id or user_id)['instance_url']
+    if mapping.instance_url != instance:
+        raise ConnectorError('Verify this remediation team mapping against the configured ServiceNow instance')
     asset=finding.asset
     vuln=finding.vulnerability
     urgency={'Critical':'1','High':'1','Medium':'2','Low':'3','Informational':'3'}.get(finding.severity,'3')
-    description=(f"Arbitrator finding #{finding.id}\\nAsset: {asset.display_name}\\n"
-        f"Severity: {finding.severity}\\nLocation: {finding.location or 'N/A'}\\n"
-        f"Plugin/reference: {vuln.external_key}\\n\\n"
-        f"Description:\\n{vuln.description}\\n\\nRemediation:\\n{vuln.remediation}")[:8000]
+    description=(f"Arbitrator finding #{finding.id}\nAsset: {asset.display_name}\n"
+        f"Severity: {finding.severity}\nLocation: {finding.location or 'N/A'}\n"
+        f"Plugin/reference: {vuln.external_key}\n\n"
+        f"Description:\n{vuln.description or 'Not provided'}\n\nRemediation:\n{vuln.remediation or 'Not provided'}")[:8000]
     body={'short_description':f"[Arbitrator #{finding.id}] {vuln.title}"[:160],
           'description':description,'assignment_group':mapping.group_sys_id,
           'urgency':urgency,'impact':urgency,'correlation_id':f'arbitrator-finding-{finding.id}'}
@@ -72,6 +80,8 @@ def refresh_incident(session:Session,finding_id:int,user_id:int,client=None,cred
     if instance!=link.instance_url: raise ConnectorError('Your ServiceNow connection belongs to a different instance')
     result=servicenow_request(session,credential_user_id or user_id,'GET',
         f'/api/now/table/incident/{_ident(link.sys_id)}',client=client)
+    if result.get('sys_id') is not None and _ident(result['sys_id']) != link.sys_id:
+        raise ConnectorError('ServiceNow returned a different incident identifier')
     link.state=describe_state(result.get('state',result.get('incident_state','Unknown')))
     link.last_checked_at=utcnow();session.commit()
     return link
@@ -100,14 +110,16 @@ def sync_finding_notes(session:Session,finding_id:int,user_id:int,client=None,on
             if category=='observation':
                 batch=session.get(ImportBatch,rec.batch_id)
                 note=(f"Arbitrator observation #{rec.id} · {batch.source} · "
-                      f"{rec.detected_at.isoformat()} UTC\\n{rec.evidence}")[:4000]
+                      f"{rec.detected_at.isoformat()} UTC\n{rec.evidence}")[:4000]
             else:
                 note=(f"Arbitrator governance decision #{rec.id}: {rec.action} by {rec.decided_by} "
-                      f"on {rec.created_at.isoformat()} UTC.\\n"
-                      f"Rationale: {rec.rationale}\\nReview: {rec.review_date or 'N/A'}")[:4000]
-            servicenow_request(session,credential_user_id or user_id,'PATCH',
+                      f"on {rec.created_at.isoformat()} UTC.\n"
+                      f"Rationale: {rec.rationale}\nReview: {rec.review_date or 'N/A'}")[:4000]
+            result=servicenow_request(session,credential_user_id or user_id,'PATCH',
                  f'/api/now/table/incident/{_ident(link.sys_id)}',
                  {'work_notes':note},client=client)
+            if result.get('sys_id') is not None and _ident(result['sys_id']) != link.sys_id:
+                raise ConnectorError('ServiceNow returned a different incident identifier')
             session.add(ServiceNowSyncRecord(finding_id=finding_id,item_type=category,
                 item_id=rec.id,actor_user_id=user_id))
             session.commit()
@@ -136,6 +148,7 @@ def search_groups(session:Session, user_id:int, term:str, client=None) -> list[d
         result=[]
         for item in data['result']:
             if not isinstance(item,dict):continue
+            if item.get('active') in (False,'false','False','0',0):continue
             try: ident=_ident(item.get('sys_id'))
             except ConnectorError:continue
             name=item.get('name') or ''
@@ -146,6 +159,8 @@ def search_groups(session:Session, user_id:int, term:str, client=None) -> list[d
         return result
     except httpx.HTTPStatusError as exc:
         raise ConnectorError(f'ServiceNow group search rejected (HTTP {exc.response.status_code})') from None
+    except ConnectorError:
+        raise
     except (httpx.HTTPError,ValueError):
         raise ConnectorError('ServiceNow group directory unavailable') from None
     finally:
@@ -164,18 +179,23 @@ def select_group(session:Session,user_id:int,team_id:int,sys_id:str,client=None)
         response=c.get('/api/now/table/sys_user_group/'+ident,
             params={'sysparm_fields':'sys_id,name,email,active'},headers={'Accept':'application/json'})
         response.raise_for_status()
-        row=response.json().get('result')
+        data=response.json()
+        if not isinstance(data,dict):
+            raise ConnectorError('Invalid ServiceNow group response')
+        row=data.get('result')
         if not isinstance(row,dict) or _ident(row.get('sys_id'))!=ident:
             raise ConnectorError('Selected ServiceNow group could not be verified')
-        if row.get('active') in (False,'false','False','0'):
-            raise ConnectorError('Cannot assign an inactive ServiceNow group')
+        if row.get('active') not in (True,'true','True','1',1):
+            raise ConnectorError('Cannot assign an inactive or unverified ServiceNow group')
         name=row.get('name')
         email=row.get('email') or ''
         if not isinstance(name,str) or not name.strip():
             raise ConnectorError('ServiceNow group has no name')
-        configure_group(session,team_id,ident,name,email if isinstance(email,str) else '')
+        configure_group(session,team_id,ident,name,email if isinstance(email,str) else '',instance_url=cfg['instance_url'])
     except httpx.HTTPStatusError as exc:
         raise ConnectorError(f'ServiceNow group lookup rejected (HTTP {exc.response.status_code})') from None
+    except ConnectorError:
+        raise
     except (httpx.HTTPError,ValueError):
         raise ConnectorError('ServiceNow group lookup failed') from None
     finally:
