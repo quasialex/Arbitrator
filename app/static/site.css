@@ -405,3 +405,20 @@ body>main.content>p:first-of-type{text-align:center}
 
 /* Center the new-work-item heading and form together without widening the dialog. */
 .work-item-new-editor {max-width:660px;margin-inline:auto;}
+
+/* Finding evidence: keep source context and grouped observations together. */
+.two-col.balanced-grid.finding-evidence-layout { align-items:start; }
+.two-col.balanced-grid.finding-evidence-layout > .panel { height:auto; align-self:start; }
+.finding-evidence-panel .panel-top { min-height:0; margin-bottom:14px; }
+.evidence-assessment { border:1px solid var(--border); border-radius:8px; margin-bottom:10px; min-width:0; }
+.evidence-assessment:last-child { margin-bottom:0; }
+.evidence-assessment > summary { cursor:pointer; padding:12px; overflow-wrap:anywhere; }
+.evidence-assessment > summary:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+.evidence-assessment > summary > span { display:inline-block; max-width:calc(100% - 22px); vertical-align:top; }
+.evidence-assessment small, .evidence-batch-header small { display:block; color:var(--muted); font-size:11px; margin-top:3px; }
+.evidence-latest { display:block; font-size:11px; color:var(--blue); font-weight:600; }
+.evidence-assessment-body { border-top:1px solid var(--border); padding:12px; }
+.evidence-batch { margin-top:14px; padding-top:12px; border-top:1px solid var(--border); min-width:0; }
+.evidence-batch-header { overflow-wrap:anywhere; }
+.evidence-observation { margin-top:10px; min-width:0; }
+.evidence-observation .evidence { background:var(--bg); color:var(--ink); margin:4px 0 0; max-width:100%; }
