@@ -138,3 +138,5 @@ def test_dashboard_outcomes_are_inside_main_content_not_breadcrumb(web):
     assert not page.select("header.topbar .panel, header.topbar .metric-grid")
     assert page.select_one(".breadcrumb strong").get_text(strip=True) == "OVERVIEW"
     assert len(panels[0].select("[data-outcome]")) == 5
+    html = str(page.select_one("main.content"))
+    assert html.index('id="dashboard-work-title"') < html.index('id="dashboard-outcomes-title"') < html.index("Findings by severity")
