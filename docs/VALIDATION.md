@@ -40,12 +40,20 @@ python -m scripts.benchmark_correlation --records 1000 --runs 3
 python -m scripts.benchmark_correlation --records 1000 --runs 3 --confirm-aliases
 ````
 
-Expected counts, derived from the fixture design (not measured runtimes or independently verified field results):
+Measured on the developer's local Linux system (Python 3.14.4, 29 November 2026), three runs per revised scenario. These results reproduce the expected fixture counts; they are not independently verified field results:
 
 | Scenario | TP | FP | FN | TN | Precision | Recall |
 |---|---:|---:|---:|---:|---:|---:|
 | Historical matcher | 350 | 50 | 50 | 50 | 87.5% | 87.5% |
 | Revised, unresolved aliases | 350 | 0 | 50 | 100 | 100% | 87.5% |
 | Revised, verified synthetic aliases | 400 | 0 | 0 | 100 | 100% | 100% |
+
+| Timing / F1 | Historical baseline | Revised, unresolved aliases | Revised, verified synthetic aliases |
+|---|---:|---:|---:|
+| Median import time | 2696 ms | 1031.04 ms | 1048.26 ms |
+| Median candidate evaluation | 398 ms | 203.98 ms | 202.86 ms |
+| F1 | 87.5% | 93.33% | 100% |
+
+The project acceptance target is at least 90% precision **and** recall against independently labeled finding matches. Unassisted synthetic precision exceeds the target but recall remains 87.5%. The assisted synthetic scenario exceeds both numerical thresholds conditional on verified identity links. Neither establishes achievement on an independent held-out dataset. Historical timing is provided for context, not as a controlled speedup measurement.
 
 The assisted scenario confirms known synthetic alias pairs through the same audited review service used by the application. It assumes independent identity verification; it is not a measurement of automatic discovery or an estimate of analyst accuracy. Identity verification and review time is excluded from the candidate evaluation timer. Results are limited to the 500 labeled pairs rather than all possible pairs and should not be generalized to production environments. Candidate suggestions do not merge findings or change governance state.
