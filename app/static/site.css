@@ -435,3 +435,4 @@ body>main.content>p:first-of-type{text-align:center}
 .dashboard-outcome-grid .metric {padding:16px 12px;min-width:0;}
 .dashboard-outcome-grid .metric-value {font-size:26px;}
 .dashboard-outcome-grid .metric-label {overflow-wrap:anywhere;}
+.dashboard-outcomes {margin-bottom:21px;}
