@@ -1,12 +1,4 @@
-{% extends "base.html" %}{% block breadcrumb %}OVERVIEW<section class="panel below-register" aria-labelledby="dashboard-outcomes-title">
-  <div class="panel-top"><div><h2 id="dashboard-outcomes-title">Governance outcomes</h2><p>Current finding states, not historical decision events or verified remediation.</p></div><a class="text-link" href="/governance">View governance</a></div>
-  <div class="metric-grid">
-    {% for state,label in [('pending_triage','Pending triage'),('remediation_requested','Remediation requested'),('escalated','Escalated'),('risk_accepted','Risk accepted'),('deferred','Deferred')] %}
-    <a class="metric metric-link" href="/findings?state={{state}}"><div class="metric-label">{{label|upper}}</div><div class="metric-value" data-outcome="{{state}}">{{outcomes.get(state,0)}}</div></a>
-    {% endfor %}
-  </div>
-</section>
-{% endblock %}
+{% extends "base.html" %}{% block breadcrumb %}OVERVIEW{% endblock %}
 {% block content %}
 <div class="heading"><div><div class="eyebrow">OPERATIONS OVERVIEW</div><h1>Security assessment intelligence</h1><p>Findings, ownership and governance at a glance.</p></div></div>
 <div class="metric-grid">
@@ -44,4 +36,12 @@
   {% else %}<div class="empty-state">No findings recorded.{% if can('accounts.manage') %} <a class="text-link" href="/admin/sample-data">Load sample campaign</a>{% endif %}</div>{% endfor %}
   </section>
 </div>
+<section class="panel below-register" aria-labelledby="dashboard-outcomes-title">
+  <div class="panel-top"><div><h2 id="dashboard-outcomes-title">Governance outcomes</h2><p>Current finding states, not historical decision events or verified remediation.</p></div><a class="text-link" href="/governance">View governance</a></div>
+  <div class="metric-grid dashboard-outcome-grid">
+    {% for state,label in [('pending_triage','Pending triage'),('remediation_requested','Remediation requested'),('escalated','Escalated'),('risk_accepted','Risk accepted'),('deferred','Deferred')] %}
+    <a class="metric metric-link" href="/findings?state={{state}}"><div class="metric-label">{{label|upper}}</div><div class="metric-value" data-outcome="{{state}}">{{outcomes.get(state,0)}}</div></a>
+    {% endfor %}
+  </div>
+</section>
 {% endblock %}
