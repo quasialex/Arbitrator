@@ -379,7 +379,7 @@ def parse_tenable_export(data: bytes) -> list[FindingInput]:
             severity_raw = {'0':'Informational','1':'Low','2':'Medium','3':'High','4':'Critical'}.get(str(severity_raw),str(severity_raw))
         severity = normalize_severity(severity_raw, 'tenable_json')
         raw_cves = plugin.get('cve') or []
-        time_values = [_when(row.get(k)) for k in ('first_found','indexed','last_found')]
+        time_values = [_when(row.get(k)) for k in ('first_found','indexed','indexed_at','last_found')]
         detected_at = min((t for t in time_values if t is not None), default=None)
         see = plugin.get('see_also') or []
         see_also = ' '.join(str(v) for v in see) if isinstance(see, list) else str(see)
@@ -392,6 +392,7 @@ def parse_tenable_export(data: bytes) -> list[FindingInput]:
             'hostname': asset.get('fqdn') or asset.get('hostname') or asset.get('netbios_name'),
             'asset_uuid': asset.get('uuid'), 'tags': asset.get('tags', []),
             'first_found': row.get('first_found'), 'indexed': row.get('indexed'),
+            'indexed_at': row.get('indexed_at'),
             'last_found': row.get('last_found'), 'see_also': see,
             'plugin_output': row.get('output'), 'source_port': service,
         }
