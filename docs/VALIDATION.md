@@ -105,6 +105,13 @@ This is a developer-authored diagnostic challenge, not independently labeled hel
 
 Both initial high-confidence-only scenarios measured 4 TP, 1 FP, 8 FN, 227 TN (80% precision, 33.33% recall).
 
-Subsequent refinement permits exact normalized title matches with positively overlapping service context and no explicit conflicts (e.g. same port with missing transport), at Review confidence. Multi-CVE evidence remains a candidate but is never High confidence, because grouped scanner records need remediation-unit adjudication. This does not alter the same-asset, single-CVE, exact-service High rule. The fixture hash is asserted by regression tests. Expected revised results are 8 TP/2 FP/4 FN/226 TN unassisted and 9 TP/2 FP/3 FN/226 TN assisted; High-only expected 3 TP/0 FP/9 FN/228 TN in both. These revised counts are not measured until rerun.
+Subsequent refinement permits exact normalized title matches with positively overlapping service context and no explicit conflicts (e.g. same port with missing transport), at Review confidence. Multi-CVE evidence remains a candidate but is never High confidence, because grouped scanner records need remediation-unit adjudication. This does not alter the same-asset, single-CVE, exact-service High rule. The fixture hash is asserted by regression tests. The revised results were measured on the same local Linux/Python 3.14.4 environment with three runs per scenario and the identical fixture SHA-256.
+
+| Revised measured scenario | TP | FP | FN | TN | Precision | Recall | F1 | Median import ms | Median evaluation ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Unassisted | 8 | 2 | 4 | 226 | 80% | 66.67% | 72.73% | 41.56 | 7.43 |
+| Verified synthetic links | 9 | 2 | 3 | 226 | 81.82% | 75% | 78.26% | 37.38 | 7.44 |
+
+Both revised High-confidence-only scenarios measured 3 TP, 0 FP, 9 FN and 228 TN (100% precision, 25% recall, 40% F1). This small sample does not establish reliable field precision. Timing differences between runs are descriptive, not evidence of a controlled performance improvement. Neither revised scenario meets both 90% thresholds.
 
 Remaining ambiguity: identical generic titles can describe different issues; semantic equivalence of differently worded titles is not established; shared CVEs in grouped records cannot determine which remediation unit corresponds; different explicit URL paths remain excluded until service-wide scope can be verified; unknown aliases remain unresolved. Do not relax identity or location contradictions merely to meet a metric. The challenge now serves as a development diagnostic, not a held-out test; independent labeling on a separate dataset remains necessary. Neither all-candidate scenario is expected to meet both 90% thresholds.
