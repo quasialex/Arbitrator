@@ -127,3 +127,14 @@ def test_empty_dashboard_has_zero_counts(web):
                   "FINDINGS WITH DECISIONS", "REVIEWS DUE"):
         assert metric(page, label) == 0
     assert all(int(tag.get_text(strip=True)) == 0 for tag in page.select("[data-outcome]"))
+
+def test_dashboard_outcomes_are_inside_main_content_not_breadcrumb(web):
+    client, _ = web
+    login_as(client, "admin")
+    page = soup(client, "/")
+    panels = page.select('section[aria-labelledby="dashboard-outcomes-title"]')
+    assert len(panels) == 1
+    assert page.select_one('main.content section[aria-labelledby="dashboard-outcomes-title"]') == panels[0]
+    assert not page.select("header.topbar .panel, header.topbar .metric-grid")
+    assert page.select_one(".breadcrumb strong").get_text(strip=True) == "OVERVIEW"
+    assert len(panels[0].select("[data-outcome]")) == 5
