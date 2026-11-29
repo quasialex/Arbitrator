@@ -430,3 +430,8 @@ body>main.content>p:first-of-type{text-align:center}
 .evidence-observation { flex:1 1 calc(50% - 3px); min-width:min(100%, 175px); max-width:100%; }
 .evidence-observation.evidence-wide { flex-basis:100%; }
 .evidence-observation .evidence { background:var(--bg); color:var(--ink); margin:0; padding:8px 10px; max-width:100%; font-size:12px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+/* Governance outcomes are a compact, responsive dashboard row. */
+.dashboard-outcome-grid {grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:0;gap:12px;}
+.dashboard-outcome-grid .metric {padding:16px 12px;min-width:0;}
+.dashboard-outcome-grid .metric-value {font-size:26px;}
+.dashboard-outcome-grid .metric-label {overflow-wrap:anywhere;}
