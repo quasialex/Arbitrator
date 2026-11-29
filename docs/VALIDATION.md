@@ -65,3 +65,11 @@ The connector uses mocked HTTP responses to exercise the assignment-group direct
 Tests cover malformed responses, invalid identifiers, inactive/unverified groups, instance changes, HTTP 401/403/429/503, timeout handling and interruption after an acknowledged note. Successful note acknowledgements are persisted individually, so a subsequent manual sync skips already recorded items.
 
 This is not an exactly-once remote delivery guarantee. A timeout, malformed success response or local commit failure after a remote write can leave an unknown outcome. Operators should verify the remote incident or note before retrying. Concurrent submissions and cross-database correlation-ID collisions are not resolved by this iteration; remote idempotency/reconciliation would require a separate design and live provider verification. No actual ServiceNow instance, permissions, business rules or custom fields have been validated.
+
+## Governance workflow validation
+
+Work-item visibility is separate from decision authority. The creator can track their own requests in the Created by me queue and open their audit history, but cannot change status unless assigned with the appropriate permission or authorized as a manager. The status form and server use the same transition policy. Risk approvers can start their assigned approval without unrelated remediation-processing permission.
+
+The regression scenarios exercise user/role assignments, authenticated approval with a review date and responsible team, rejection without risk acceptance, escalation/remediation-review completion without technical closure, manager reassignment and cancellation, overdue queues, review deadlines, latest-decision supersession and reobservation without loss of governance state. A task approval produces a governance decision; task rejection and ordinary task completion record work events only. Linked ServiceNow notes from task approvals remain available for explicit synchronization from the finding; direct decisions retain their existing automatic sync attempt.
+
+These are local workflow and authorization tests, not evidence of independent production security assurance. Concurrent task approval, organizational separation-of-duties policy, formal technical remediation verification and automatic expiry transitions are not established by this validation.
