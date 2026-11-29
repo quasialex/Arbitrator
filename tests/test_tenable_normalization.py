@@ -56,7 +56,7 @@ def test_tenable_cves_are_available_for_cross_source_review(db_session):
     assert len(db_session.scalars(select(Vulnerability)).all()) == 2
 
 
-def test_tenable_cve_metadata_preserves_values_beyond_summary_limit():
+def test_tenable_cves_preserved_beyond_old_summary_limit():
     cves = [f"CVE-2026-{12345+i}" for i in range(8)]
     data = [{
         "plugin": {"id": 10003, "name": "Synthetic check", "risk_factor": "Low", "cve": cves},
@@ -64,5 +64,5 @@ def test_tenable_cve_metadata_preserves_values_beyond_summary_limit():
     }]
     [row] = parse_source(json.dumps(data).encode(), "tenable_json")
     assert row.source_metadata["cve"] == cves
-    assert len(row.cve) <= 64
-    assert row.cve.split(", ") == cves[:len(row.cve.split(", "))]
+    assert len(row.cve) > 64
+    assert row.cve.split(", ") == cves
