@@ -95,7 +95,7 @@ class Vulnerability(Base):
     source: Mapped[str] = mapped_column(String(40), nullable=False)
     external_key: Mapped[str] = mapped_column(String(280), nullable=False)
     title: Mapped[str] = mapped_column(String(300), nullable=False)
-    cve: Mapped[str | None] = mapped_column(String(64))
+    cve: Mapped[str | None] = mapped_column(Text)
     description: Mapped[str | None] = mapped_column(Text)
     remediation: Mapped[str | None] = mapped_column(Text)
     findings: Mapped[list["Finding"]] = relationship(back_populates="vulnerability")
