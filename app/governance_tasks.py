@@ -31,6 +31,28 @@ def task_assigned(session: Session, task: GovernanceWorkItem, user_id: int) -> b
     return False
 
 
+def allowed_work_statuses(session: Session, item: GovernanceWorkItem, actor_id: int,
+                          permissions: set[str]) -> set[str]:
+    """Single policy for the status form and the actual state transition."""
+    actor = session.get(UserAccount, actor_id)
+    if not actor or not actor.is_active:
+        return set()
+    manager = 'governance.tasks.manage' in permissions
+    if not (manager or task_assigned(session, item, actor_id)):
+        return set()
+    allowed = set()
+    if item.kind == 'risk_approval':
+        if 'governance.tasks.approve' in permissions:
+            allowed.update({'in_progress', 'approved', 'rejected'})
+        elif manager:
+            allowed.add('in_progress')
+    elif manager or 'governance.tasks.resolve' in permissions:
+        allowed.update({'in_progress', 'completed'})
+    if manager:
+        allowed.add('cancelled')
+    return allowed & TRANSITIONS.get(item.status, set())
+
+
 def create_work_item(session: Session, *, finding_id: int, kind: str, title: str,
                      description: str, assignee_user_id: int | None, assignee_role_id: int | None,
                      due_date: str, created_by_id: int) -> GovernanceWorkItem:
@@ -38,7 +60,8 @@ def create_work_item(session: Session, *, finding_id: int, kind: str, title: str
     if bool(assignee_user_id) == bool(assignee_role_id):
         raise ValueError("Assign the item to exactly one user or access role")
     if not session.get(Finding, finding_id): raise ValueError("Finding not found")
-    if not session.get(UserAccount, created_by_id): raise ValueError("Creator not found")
+    creator = session.get(UserAccount, created_by_id)
+    if not creator or not creator.is_active: raise ValueError("Active creator required")
     needed = 'governance.tasks.approve' if kind == 'risk_approval' else 'governance.tasks.resolve'
     if assignee_user_id:
         account = session.get(UserAccount, assignee_user_id)
@@ -71,18 +94,14 @@ def update_work_item(session: Session, *, item_id: int, actor_id: int, permissio
                      status: str, rationale: str, review_date: str = "") -> GovernanceWorkItem:
     item = session.get(GovernanceWorkItem,item_id)
     if not item: raise ValueError("Work item not found")
-    if status not in TRANSITIONS[item.status]: raise ValueError("Invalid work item transition")
+    if status not in TRANSITIONS.get(item.status, set()):
+        raise ValueError("Invalid work item transition")
     if item.kind == 'risk_approval' and status == 'completed':
         raise ValueError('Risk approvals must be approved or rejected, not completed')
-    manager = 'governance.tasks.manage' in permissions
-    if not (manager or task_assigned(session,item,actor_id)):
-        raise PermissionError("This work item is not assigned to you")
-    if status == 'cancelled' and not manager: raise PermissionError("Only managers can cancel work items")
-    if status in {'approved','rejected'}:
-        if item.kind != 'risk_approval': raise ValueError("Approval applies only to risk-approval items")
-        if 'governance.tasks.approve' not in permissions: raise PermissionError("Risk-approval permission required")
-    elif status not in {'cancelled'} and not manager and 'governance.tasks.resolve' not in permissions:
-        raise PermissionError("Work-item processing permission required")
+    if item.kind != 'risk_approval' and status in {'approved', 'rejected'}:
+        raise ValueError("Approval applies only to risk-approval items")
+    if status not in allowed_work_statuses(session, item, actor_id, permissions):
+        raise PermissionError("You are not authorized to perform this work item transition")
     rationale = rationale.strip()
     if len(rationale)<10 or len(rationale)>5000: raise ValueError("Provide 10–5000 characters of rationale")
     # A task approval is a real governance outcome only when the existing decision
