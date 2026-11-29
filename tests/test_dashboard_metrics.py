@@ -140,3 +140,32 @@ def test_dashboard_outcomes_are_inside_main_content_not_breadcrumb(web):
     assert len(panels[0].select("[data-outcome]")) == 5
     html = str(page.select_one("main.content"))
     assert html.index('id="dashboard-work-title"') < html.index('id="dashboard-outcomes-title"') < html.index("Findings by severity")
+
+def test_shared_forms_constrain_textarea_width_and_keep_paired_fields_bounded():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    css = (root / "app/static/site.css").read_text()
+    assert "textarea {resize:vertical;max-width:100%;box-sizing:border-box;}" in css
+    assert ".upload-form{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%;" in css
+    assert ".upload-form > * {min-width:0;max-width:100%;}" in css
+    assert ".form-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;" in css
+    assert ".form-pair>div{display:grid;min-width:0;" in css
+    assert ".upload-form textarea {width:100%;}" in css
+    expected = {
+        "assessments.html": "scope",
+        "finding_detail.html": "rationale",
+        "imports.html": "tag_filters",
+        "roles.html": "description",
+        "work_item_new.html": "description",
+        "work_item_detail.html": "rationale",
+        "asset_detail.html": "rationale",
+    }
+    for name, field in expected.items():
+        page = BeautifulSoup((root / "app/templates" / name).read_text(), "html.parser")
+        assert page.select_one(f'form.upload-form textarea[name="{field}"]'), name
+    # Catch any new page that bypasses the shared form containment.
+    for path in (root / "app/templates").glob("*.html"):
+        page = BeautifulSoup(path.read_text(), "html.parser")
+        for textarea in page.select("textarea"):
+            form = textarea.find_parent("form")
+            assert form is not None and "upload-form" in form.get("class", []), path.name
