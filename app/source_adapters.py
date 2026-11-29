@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 from app.importers import (
     MAX_ROWS, MAX_UPLOAD_BYTES, FindingInput, ImportValidationError,
-    normalize_asset, normalize_severity,
+    normalize_asset, normalize_severity, normalize_cves,
 )
 
 
@@ -206,6 +206,7 @@ def parse_plextrac_export(data: bytes) -> list[FindingInput]:
                     'exhibits': item.get('exhibits') or [],
                     'asset_ports': ports,
                     'source_fields': item.get('fields') or {},
+                    'cve': cves,
                 }
                 evidence = asset_data.get('evidence') or item.get('evidence') or ''
                 if len(records) >= MAX_ROWS:
@@ -215,7 +216,7 @@ def parse_plextrac_export(data: bytes) -> list[FindingInput]:
                     plugin_id=_md5(title), description=_text(item.get('description')),
                     remediation=_text(item.get('recommendations') or item.get('recommendation')),
                     evidence=_text(evidence), owner=_text(asset_data.get('assignedTo') or item.get('assignedTo'), 160),
-                    cve=cve[:64], path=path, port=port[:20], protocol=protocol[:20],
+                    cve=normalize_cves(cve), path=path, port=port[:20], protocol=protocol[:20],
                     detected_at=timestamp, source_metadata=metadata,
                 ))
     if not records:
@@ -322,15 +323,6 @@ def parse_tenable_export(data: bytes) -> list[FindingInput]:
             severity_raw = {'0':'Informational','1':'Low','2':'Medium','3':'High','4':'Critical'}.get(str(severity_raw),str(severity_raw))
         severity = normalize_severity(severity_raw, 'tenable_json')
         raw_cves = plugin.get('cve') or []
-        # Preserve the source value in metadata and fit complete identifiers
-        # into the existing bounded vulnerability CVE summary.
-        cve_ids = list(dict.fromkeys(re.findall(
-            r'\bCVE-\d{4}-\d{4,}\b', str(raw_cves).upper())))
-        summary_cves = []
-        for cve_id in cve_ids:
-            if len(', '.join([*summary_cves, cve_id])) > 64:
-                break
-            summary_cves.append(cve_id)
         time_values = [_when(row.get(k)) for k in ('first_found','indexed','last_found')]
         detected_at = min((t for t in time_values if t is not None), default=None)
         see = plugin.get('see_also') or []
@@ -352,7 +344,7 @@ def parse_tenable_export(data: bytes) -> list[FindingInput]:
             asset=normalize_asset(str(ips)), title=_text(plugin.get('name') or f'Tenable plugin {raw_id}',300),
             severity=severity, plugin_id=_md5(raw_id), description=_text(plugin.get('description')),
             remediation=solution, evidence=_text(row.get('output')),
-            cve=', '.join(summary_cves), port=port[:20], protocol=protocol[:20], detected_at=detected_at,
+            cve=normalize_cves(raw_cves), port=port[:20], protocol=protocol[:20], detected_at=detected_at,
             source_metadata=meta,
         ))
         if len(output) > MAX_ROWS:
@@ -410,7 +402,8 @@ def parse_nessus_html_report(data: bytes) -> list[FindingInput]:
             plugin_id=pid,severity=severity,description=_text(description),
             remediation=_text(data_fields.get('Solution')),evidence=_text(evidence),
             port=port,protocol=protocol,
-            source_metadata={'nessus_id':pid,'synopsis':data_fields.get('Synopsis'),
+            cve=normalize_cves(data_fields.get('CVE') or data_fields.get('CVE ID')),
+            source_metadata={'cve':data_fields.get('CVE') or data_fields.get('CVE ID'), 'nessus_id':pid,'synopsis':data_fields.get('Synopsis'),
                 'cvss':{k:v for k,v in data_fields.items() if k.startswith('CVSS')},
                 'see_also':data_fields.get('See Also'), 'references':data_fields.get('References'),
                 'plugin_information':data_fields.get('Plugin Information')},
