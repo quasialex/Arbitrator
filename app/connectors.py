@@ -83,8 +83,11 @@ def build_tenable_filters(*, severities=None, days=30, time_field='last_seen',
                          states=None, vpr_min=None, tag_filters='', cidr_range='', plugin_family='', severity_modification_type=None):
     """Filter contract for Tenable VM /vulns/export; date upper bound is checked after export."""
     import re
-    if time_field not in {'last_seen','last_found','indexed_at'}:
+    if time_field not in {'last_seen','last_found','indexed_at','first_found'}:
         raise ConnectorError('Invalid date field')
+    # Compatibility with the existing form and callers; the API uses last_found.
+    if time_field == 'last_seen':
+        time_field = 'last_found'
     if not 1 <= int(days) <= 365:
         raise ConnectorError('Days must be between 1 and 365')
     allowed={'info','low','medium','high','critical'}
@@ -119,6 +122,8 @@ def build_tenable_filters(*, severities=None, days=30, time_field='last_seen',
         if not families or len(families)>20 or any(len(x)>100 or any(ord(ch)<32 for ch in x) for x in families):
             raise ConnectorError('Invalid plugin family list')
         filters['plugin_family']=families
+    if severity_modification_type is None:
+        severity_modification_type = ['NONE', 'RECASTED']
     if severity_modification_type:
         valid={'NONE','RECASTED','ACCEPTED'}
         if any(x not in valid for x in severity_modification_type):
@@ -182,7 +187,10 @@ def export_tenable_vulnerabilities(session: Session, user_id: int, *,
     try:
         created=c.post('/vulns/export',json={'filters':filters,'num_assets':500},headers=headers)
         created.raise_for_status()
-        export_id=created.json().get('export_uuid')
+        creation = created.json()
+        if not isinstance(creation, dict):
+            raise ConnectorError('Unexpected Tenable export creation response')
+        export_id=creation.get('export_uuid')
         if not isinstance(export_id,str) or not export_id or len(export_id)>100 or not all(x.isalnum() or x=='-' for x in export_id):
             raise ConnectorError('Tenable export did not return a valid export identifier')
         import time
@@ -191,17 +199,25 @@ def export_tenable_vulnerabilities(session: Session, user_id: int, *,
             res=c.get(f'/vulns/export/{export_id}/status',headers=headers)
             res.raise_for_status()
             status=res.json()
+            if not isinstance(status, dict):
+                raise ConnectorError('Unexpected Tenable export status response')
             if status.get('status')=='FINISHED': break
-            if status.get('status') in ('ERROR','CANCELLED'):
+            if status.get('status') in ('ERROR','CANCELLED','FAILED'):
                 raise ConnectorError('Tenable export did not complete')
             time.sleep(.3)
         if not status or status.get('status')!='FINISHED':
             raise ConnectorError('Tenable export is still running; narrow filters or retry later')
         if status.get('chunks_failed') or status.get('chunks_cancelled'):
             raise ConnectorError('Tenable returned failed/cancelled chunks; no partial import was performed')
-        chunks=status.get('chunks_available') or []
+        chunks=status.get('chunks_available', [])
         if not isinstance(chunks,list) or len(chunks)>50:
-            raise ConnectorError('Tenable response contains too many chunks')
+            raise ConnectorError('Invalid or excessive Tenable chunk list')
+        if any(type(chunk) is not int or chunk < 0 for chunk in chunks):
+            raise ConnectorError('Invalid Tenable chunk ID')
+        chunks=list(dict.fromkeys(chunks))
+        total=status.get('total_chunks')
+        if total is not None and (type(total) is not int or total != len(chunks)):
+            raise ConnectorError('Incomplete Tenable export; no partial import was performed')
         rows=[]
         field,upper=end_rule
         for chunk in chunks:
@@ -212,21 +228,32 @@ def export_tenable_vulnerabilities(session: Session, user_id: int, *,
             if not isinstance(data,list): raise ConnectorError('Unexpected Tenable chunk format')
             for obj in data:
                 if upper:
-                    value=obj.get(field) if isinstance(obj,dict) else None
-                    if isinstance(value,(int,float)) and value>=upper.timestamp(): continue
-                    if isinstance(value,str):
-                        try:
-                            dt=datetime.fromisoformat(value.replace('Z','+00:00'))
-                            if dt.tzinfo is None: dt=dt.replace(tzinfo=timezone.utc)
-                            if dt>=upper: continue
-                        except ValueError: pass
+                    from app.source_adapters import _when
+                    record = obj[0] if isinstance(obj, list) and obj else obj
+                    if not isinstance(record, dict):
+                        raise ConnectorError('Unexpected Tenable vulnerability record')
+                    value = record.get(field)
+                    if value is None and field == 'indexed_at':
+                        value = record.get('indexed')
+                    if value is None and field == 'last_found':
+                        value = record.get('last_seen')
+                    try:
+                        detected = _when(value)
+                    except (OverflowError, ValueError, TypeError):
+                        detected = None
+                    if detected is None:
+                        raise ConnectorError('Cannot verify Tenable export end date: missing or invalid timestamp')
+                    if detected >= upper.replace(tzinfo=None):
+                        continue
                 rows.append(obj)
             if len(rows)>10_000: raise ConnectorError('Tenable export exceeds 10,000 observations')
         result=json.dumps(rows).encode('utf-8')
         if len(result)>MAX_UPLOAD_BYTES:
             raise ConnectorError('Tenable export exceeds 2 MiB; narrow the filters')
         return result
-    except (httpx.TimeoutException,httpx.NetworkError,httpx.HTTPStatusError,ValueError) as exc:
+    except ConnectorError:
+        raise
+    except (httpx.HTTPError,ValueError) as exc:
         if isinstance(exc,httpx.HTTPStatusError):
             raise ConnectorError(f'Tenable API returned HTTP {exc.response.status_code}') from None
         if isinstance(exc,httpx.TimeoutException):
