@@ -38,7 +38,7 @@ def test_plextrac_service_locations_and_context():
         "443/tcp | /v1/records", "443/tcp | /v1/orders"
     }
     assert {row.location for row in rows[6:8]} == {"22/tcp", "80/tcp"}
-    assert rows[0].detected_at == datetime(2026, 11, 1)
+    assert rows[0].detected_at == datetime(2026, 11, 1, 8)
     assert rows[4].detected_at == datetime(2026, 11, 1, 9, 30)
     assert "<p>" not in rows[0].description
     assert "retest each service" in rows[0].remediation
