@@ -8,6 +8,17 @@
 - `scripts.benchmark_correlation` constructs **1,000** synthetic CSV finding instances, divided into two named assessment sources, with **500 labeled paired comparisons**. The synthetic evaluation deliberately includes identical issue/service matches, same-CVE different-service candidates, unresolved asset aliases, and unrelated findings. Timing excludes database initialization.
 - `scripts.verify_sqlite_backup` demonstrates non-destructive SQLite backup and restore validation using the native online backup API and content integrity checks.
 
+## Correlation acceptance criterion — 29 November 2026
+
+| Criterion | Recorded result | Assessment |
+|---|---|---|
+| Candidate precision ≥90% | 90% (9 TP / 10 suggested pairs) | Met on enriched synthetic challenge with verified identity links |
+| Candidate recall ≥90% | 90% (9 TP / 10 true pairs) | Met under the same conditions |
+| Independent labeling and generalization | Developer-authored synthetic truth; no independent held-out dataset | Outstanding |
+| Functional regression validation | 277 tests passed locally in 21.44 s | Passed at PR #23 implementation baseline |
+
+The numerical acceptance thresholds are demonstrably met **conditionally**, with Review candidates included and both normalized source enrichment and analyst-confirmed identity links supplied. This is not full satisfaction of the independently labeled accuracy criterion. The unassisted enriched result is 88.89% precision and 80% recall; the original unenriched challenge remains below both thresholds. All results, denominators, checksums, timings and limitations are retained below. Freeze this functional baseline for security hardening and deployment validation; do not reinterpret the thresholds or alter ground truth.
+
 ## Historical synthetic baseline (three local runs)
 
 | Measure | Result |
