@@ -134,3 +134,14 @@ documented results and limitations.
 - [Validation](VALIDATION.md)
 - [Diagram Sources](diagrams/)
 
+### Asset identity reconciliation
+
+An asset source identity key is immutable. The asset register deliberately retains independent records for an IP address and a hostname, even when a scanner indicates that they might refer to the same infrastructure. The asset detail page suggests related records from exact normalized IP/FQDN overlap in asset fields and existing Nuclei IP or Tenable hostname/UUID observation metadata. These are historical hints, not DNS verification or proof that the addresses still belong to the same machine. No network lookup is performed.
+
+An authorized user with `assets.write` may confirm a pair of records or revoke an existing link, with a required rationale. The append-only `asset_identity_events` table retains the actor, action, peer IDs and UTC time; the most recent event determines whether that direct link is active. Existing databases receive the additive table through the existing initialization mechanism. No finding fingerprint, observation, ownership, incident or governance decision is moved or rewritten.
+
+Cross-source correlation can consider the directly linked asset IDs, but such matches remain Review confidence even when CVE and location match. No transitive inference, automatic merging, automatic ownership propagation or change of finding status occurs. The asset register presents one logical row per connected component of active analyst-confirmed links, using the lowest existing asset ID as a deterministic representative. The identity pane combines source keys, DNS names, IPv4 and IPv6 addresses and displays all underlying records. Findings are aggregated for presentation only; each keeps its original source identity. Searches match any member of the group, and conflicting exposure classifications yield Review required. Revoking a link recomputes the group; if another confirmed path connects the records, the group remains connected. Direct link review and correlation remain pair-specific. The selected record's editable fields are not overwritten by linked values. Dashboard and assessment metrics retain their existing source-record counting semantics.
+
+The local capstone implementation streams retained scanner metadata when displaying asset suggestions; large installations would require an indexed identifier-claim store and pagination. The current approach has not been benchmarked for large asset inventories. Shared IPs, DNS changes, NAT, recycled addresses and reused identifiers require independent analyst verification.
+
+The grouped asset register currently loads source assets and identity review events to derive the logical view, filters and sorts before pagination, and is intended for local capstone workloads. It is not a persistent canonical CMDB identity or a production-scale reconciliation engine.

@@ -5,7 +5,11 @@
 <div><label>Network classification</label><select name="exposure"><option value="">All classifications</option>{% for v in ['Internal','External','Review required'] %}<option value="{{v}}" {% if selected.exposure==v %}selected{% endif %}>{{v}}</option>{% endfor %}</select></div>
 
 <button class="button primary">Apply filters</button><a class="button" href="/assets">Clear</a></form></section>
-<section class="panel data-panel"><div class="panel-top"><h2>Asset register · {{paging.total}} global identities</h2></div>
+<section class="panel data-panel"><div class="panel-top"><div><h2>Asset register · {{paging.total}} logical assets</h2><p>{{source_record_count}} retained source records in this view</p></div></div>
 <table><thead><tr><th>{{ sortable('INVENTORY ID','id',sorting,link) }}</th><th>{{ sortable('IDENTIFIER','identifier',sorting,link) }}</th><th>{{ sortable('DISPLAY NAME','name',sorting,link) }}</th><th>{{ sortable('SERVICE CODE','service',sorting,link) }}</th><th>{{ sortable('EXPOSURE','exposure',sorting,link) }}</th><th></th></tr></thead><tbody>
-{% for a in assets %}<tr><td class="mono">#{{a.id}}</td><td class="mono">{{a.identity_key}}</td><td><a class="table-primary" href="/assets/{{a.id}}">{{a.display_name}}</a></td><td>{{a.service_code or '—'}}</td><td><span class="state-tag">{{a.exposure}}</span></td><td><a class="text-link" href="/assets/{{a.id}}">Edit →</a></td></tr>
+{% for group in assets %}{% set a = group.primary %}{% set dns, ipv4, ipv6 = group.addresses %}
+<tr class="logical-asset-row" data-asset-id="{{a.id}}"><td class="mono">#{{a.id}}{% if group.ids|length > 1 %}<br><small>{{group.ids|length}} records</small>{% endif %}</td>
+<td class="mono asset-identifiers">{% if dns %}<div>DNS: {{dns|join(', ')}}</div>{% endif %}{% if ipv4 %}<div>IPv4: {{ipv4|join(', ')}}</div>{% endif %}{% if ipv6 %}<div>IPv6: {{ipv6|join(', ')}}</div>{% endif %}{% for identity in group.source_identities %}{% if identity not in dns and identity not in ipv4 and identity not in ipv6 %}<div>{{identity}}</div>{% endif %}{% endfor %}</td>
+<td><a class="table-primary" href="/assets/{{a.id}}">{{a.display_name}}</a></td>
+<td>{{group.service_codes|join(', ') or '—'}}</td><td><span class="state-tag">{{group.exposure}}</span></td><td><a class="text-link" href="/assets/{{a.id}}">View →</a></td></tr>
 {% else %}<tr><td colspan="6" class="empty-cell">No assets found.</td></tr>{% endfor %}</tbody></table>{% include '_pager.html' %}</section>{% endblock %}

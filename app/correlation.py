@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 from app.models import Finding
 from app.importers import normalize_cves
+from app.asset_identity import confirmed_asset_ids
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,8 @@ def find_candidates(session:Session,finding_id:int,limit:int=10)->list[Candidate
     if reference is None:return []
     vuln=reference.vulnerability
     cves=_cves(vuln.cve)
-    potential=session.scalars(select(Finding).where(Finding.asset_id==reference.asset_id,
+    asset_ids = {reference.asset_id} | confirmed_asset_ids(session, reference.asset_id)
+    potential=session.scalars(select(Finding).where(Finding.asset_id.in_(asset_ids),
                      Finding.id!=reference.id).options(joinedload(Finding.vulnerability)).order_by(Finding.id)).all()
     matches=[]
     for other in potential:
@@ -42,8 +44,13 @@ def find_candidates(session:Session,finding_id:int,limit:int=10)->list[Candidate
         shared=cves & _cves(peer.cve)
         if shared:
             reason='Shared '+', '.join(sorted(shared))
-            matches.append(Candidate(other,'High' if same_location else 'Review',reason))
+            if other.asset_id != reference.asset_id:
+                reason += '; analyst-confirmed asset identity link'
+            matches.append(Candidate(other,'High' if same_location and other.asset_id == reference.asset_id else 'Review',reason))
         elif (_title(vuln.title)==_title(peer.title) and len(_title(vuln.title))>=12
               and (not reference.location or not other.location or same_location)):
-            matches.append(Candidate(other,'Review','Matching normalized title'))
+            reason = 'Matching normalized title'
+            if other.asset_id != reference.asset_id:
+                reason += '; analyst-confirmed asset identity link'
+            matches.append(Candidate(other,'Review',reason))
     return sorted(matches,key=lambda item:(item.confidence!='High',item.finding.id))[:limit]

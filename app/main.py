@@ -24,6 +24,7 @@ from app.models import (Asset, Finding, Vulnerability, Observation, GovernanceDe
                         ImportBatch, Assessment, Engagement, Owner, DecisionMaker, AssetTeam, GovernanceRole, RoutingRule, UserAccount, AccessRole, UserRole, LoginSession, GovernanceWorkItem, GovernanceWorkEvent, UserPreference, UserConnectorCredential, ServiceNowGroupMapping, ServiceNowIncidentLink, ServiceNowSyncRecord)
 from app.services import import_findings, create_assessment
 from app.correlation import find_candidates
+from app.asset_identity import identity_candidates, identity_history, confirmed_asset_ids, review_identity, logical_assets
 from app.servicenow import configure_group, create_incident, refresh_incident, sync_finding_notes, search_groups, select_group
 from app.routing import create_routing_rule, update_routing_rule, apply_routing, route_finding
 from app.auth import (COOKIE_NAME, PERMISSIONS, seed_roles, hash_password, verify_password, create_user,
@@ -624,22 +625,34 @@ def apply_scoped_routing(request:Request,scope:str=Form('finding'),pattern:str=F
 @app.get("/assets", response_class=HTMLResponse)
 def assets_page(request: Request, q: str = "", exposure: str = "", owner: str = "", sort: str = "name", direction: str = "asc",
                 page_num: int = 1, page_size: int = 10, session: Session = Depends(get_session)):
-    stmt = select(Asset).options(selectinload(Asset.memberships).joinedload(AssetTeam.team)).order_by(Asset.display_name, Asset.id)
+    all_groups = logical_assets(session)
+    rows = all_groups
     if q.strip():
-        qlike = "%" + q.strip()[:100] + "%"
-        stmt = stmt.where(or_(Asset.display_name.ilike(qlike), Asset.identity_key.ilike(qlike),
-                              Asset.external_ref.ilike(qlike), Asset.service_code.ilike(qlike)))
+        rows = [group for group in rows if group.matches(q.strip()[:100])]
     if exposure in NETWORK_CLASSES:
-        stmt = stmt.where(Asset.exposure == exposure)
+        rows = [group for group in rows if group.exposure == exposure]
     if owner == "unassigned":
-        stmt = stmt.where(~Asset.memberships.any())
+        rows = [group for group in rows if not group.team_ids]
     elif owner.isdecimal():
-        stmt = stmt.where(Asset.memberships.any(AssetTeam.team_id == int(owner)))
-    stmt, sorting = ordered(stmt,sort,direction,{"id":Asset.id,"identifier":func.lower(Asset.identity_key),
-        "name":func.lower(Asset.display_name),"service":func.lower(Asset.service_code),
-        "exposure":Asset.exposure},default_key="name",default_dir="asc",tie=Asset.id)
-    rows, paging = paginate(session, stmt, page_num, page_size)
-    return page(request, "assets.html", assets=rows, paging=paging, sorting=sorting, groups=teams(session),
+        rows = [group for group in rows if int(owner) in group.team_ids]
+    keys = {
+        "id": lambda group: group.primary.id,
+        "identifier": lambda group: group.primary.identity_key.casefold(),
+        "name": lambda group: group.primary.display_name.casefold(),
+        "service": lambda group: ", ".join(group.service_codes).casefold(),
+        "exposure": lambda group: group.exposure,
+    }
+    sort = sort if sort in keys else "name"
+    direction = direction if direction in {"asc", "desc"} else "asc"
+    rows.sort(key=lambda group: group.primary.id, reverse=True)
+    rows.sort(key=keys[sort], reverse=direction == "desc")
+    size = page_size if page_size in PAGE_SIZES else 10
+    pages = max(1, ceil(len(rows) / size))
+    current = min(max(page_num, 1), pages)
+    paging = dict(page=current, pages=pages, total=len(rows), page_size=size)
+    return page(request, "assets.html", assets=rows[(current-1)*size:current*size],
+                paging=paging, sorting=dict(key=sort, direction=direction), groups=teams(session),
+                source_record_count=sum(len(group.ids) for group in rows),
                 selected=dict(q=q, exposure=exposure, owner=owner), link=lambda **kw: page_href(request, **kw),
                 notice=request.query_params.get("notice"), error=request.query_params.get("error"), active="assets")
 
@@ -660,12 +673,20 @@ def asset_detail(asset_id: int, request: Request, page_num: int = 1, page_size: 
     asset = session.scalar(select(Asset).where(Asset.id == asset_id).options(selectinload(Asset.memberships).joinedload(AssetTeam.team)))
     if asset is None:
         raise HTTPException(404, "Asset not found")
-    stmt=select(Finding).where(Finding.asset_id==asset_id).join(Vulnerability).outerjoin(Owner,
-       Owner.id==Finding.assigned_owner_id).options(joinedload(Finding.vulnerability),joinedload(Finding.assigned_owner))
+    logical = next(group for group in logical_assets(session) if asset_id in group.ids)
+    stmt=select(Finding).where(Finding.asset_id.in_(logical.ids)).join(Vulnerability).outerjoin(Owner,
+       Owner.id==Finding.assigned_owner_id).options(joinedload(Finding.vulnerability),joinedload(Finding.assigned_owner),joinedload(Finding.asset))
     stmt,sorting=ordered(stmt,sort,direction,{'id':Finding.id,'finding':func.lower(Vulnerability.title),
          'severity':SEVERITY_RANK,'owner':func.lower(Owner.name),'state':Finding.workflow_state},tie=Finding.id)
     related,paging=paginate(session,stmt,page_num,page_size)
-    return page(request, "asset_detail.html", asset=asset, related=related, paging=paging, sorting=sorting,
+    history = identity_history(session, asset_id)
+    peers = {event.right_asset_id if event.left_asset_id == asset_id else event.left_asset_id
+             for event in history}
+    peer_assets = {peer.id: peer for peer in session.scalars(select(Asset).where(Asset.id.in_(peers)))} if peers else {}
+    return page(request, "asset_detail.html", asset=asset, logical=logical, related=related, paging=paging, sorting=sorting,
+                identity_candidates=identity_candidates(session, asset), identity_history=history,
+                linked_assets=[peer_assets[peer_id] for peer_id in sorted(confirmed_asset_ids(session, asset_id))],
+                identity_peers=peer_assets,
                 link=lambda **kw: page_href(request, **kw), groups=teams(session),
                 error=request.query_params.get("error"), notice=request.query_params.get("notice"), active="assets")
 
@@ -687,6 +708,17 @@ def update_asset(asset_id: int, display_name: str = Form(...), exposure: str = F
     except ValueError as exc:
         return redirect_to(f"/assets/{asset_id}", error=str(exc))
     return redirect_to(f"/assets/{asset_id}", notice="Asset updated")
+
+
+@app.post("/assets/{asset_id}/identity", dependencies=[Depends(require_csrf)])
+def update_asset_identity(asset_id: int, request: Request, peer_id: int = Form(...),
+                          action: str = Form(...), rationale: str = Form(...),
+                          session: Session = Depends(get_session)):
+    try:
+        review_identity(session, asset_id, peer_id, request.state.current_user.id, action, rationale)
+    except ValueError as exc:
+        return redirect_to(f"/assets/{asset_id}", error=str(exc))
+    return redirect_to(f"/assets/{asset_id}", notice="Asset identity review recorded")
 
 
 @app.get("/findings", response_class=HTMLResponse)

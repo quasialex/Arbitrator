@@ -78,6 +78,19 @@ class Asset(Base):
     findings: Mapped[list["Finding"]] = relationship(back_populates="asset")
 
 
+class AssetIdentityEvent(Base):
+    """Append-only analyst decisions on a pair of existing asset identities."""
+    __tablename__ = "asset_identity_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    left_asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), nullable=False, index=True)
+    right_asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), nullable=False, index=True)
+    action: Mapped[str] = mapped_column(String(12), nullable=False)
+    actor_user_id: Mapped[int] = mapped_column(ForeignKey("user_accounts.id"), nullable=False)
+    actor_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+
+
 class AssetTeam(Base):
     """Asset stakeholders, never an automatic finding-remediation assignment."""
     __tablename__ = "asset_teams"
