@@ -91,6 +91,20 @@ python -m scripts.evaluate_correlation_challenge --runs 3 --confirm-aliases
 
 The report separates all suggested candidates (including Review) from High-confidence candidates, reports false-positive and false-negative pair identifiers, median import and evaluation time, and whether both precision and recall reach 90%. CI publishes both reports. The normal CI check validates deterministic behavior, not attainment of the research threshold.
 
-The initial frozen expectations are 7 TP, 2 FP, 5 FN and 226 TN unassisted; 8 TP, 2 FP, 4 FN and 226 TN with the verified alias. These are predictions to be checked by execution, not measured results. Cases expose title-only ambiguity, missing transport, differing terminology, service-wide issues observed on different paths, grouped multi-CVE evidence, and identity uncertainty. The choice to label by a fictional remediation unit rather than a scanner record is explicit; the grouped multi-CVE case is an example of a granularity ambiguity requiring adjudication in field data.
+The initial challenge baseline was measured locally on Linux/Python 3.14.4 (29 November 2026, three runs each, fixture SHA-256 `b14f8c3da07a1e593f9b2e77fb82d429e827c6f9b96ed4d8d0236815620cb3b0`). The fixture is unchanged. Cases expose title-only ambiguity, missing transport, differing terminology, service-wide issues observed on different paths, grouped multi-CVE evidence, and identity uncertainty. The choice to label by a fictional remediation unit rather than a scanner record is explicit; the grouped multi-CVE case is an example of a granularity ambiguity requiring adjudication in field data.
 
 This is a developer-authored diagnostic challenge, not independently labeled held-out validation or a representative sample. Its difficulty and class balance cannot be compared directly with the original benchmark. Do not adjust truth labels or case ratios to obtain a passing threshold. No automatic identity discovery or finding merging has been added. Independent analyst labeling of a separate authorized dataset remains necessary to demonstrate the stated acceptance target.
+
+
+### Measured challenge baseline and subsequent refinement
+
+| Initial measured scenario | TP | FP | FN | TN | Precision | Recall | F1 | Median import ms | Median evaluation ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Unassisted | 7 | 2 | 5 | 226 | 77.78% | 58.33% | 66.67% | 56.12 | 10.03 |
+| Verified synthetic links | 8 | 2 | 4 | 226 | 80% | 66.67% | 72.73% | 56.57 | 9.60 |
+
+Both initial high-confidence-only scenarios measured 4 TP, 1 FP, 8 FN, 227 TN (80% precision, 33.33% recall).
+
+Subsequent refinement permits exact normalized title matches with positively overlapping service context and no explicit conflicts (e.g. same port with missing transport), at Review confidence. Multi-CVE evidence remains a candidate but is never High confidence, because grouped scanner records need remediation-unit adjudication. This does not alter the same-asset, single-CVE, exact-service High rule. The fixture hash is asserted by regression tests. Expected revised results are 8 TP/2 FP/4 FN/226 TN unassisted and 9 TP/2 FP/3 FN/226 TN assisted; High-only expected 3 TP/0 FP/9 FN/228 TN in both. These revised counts are not measured until rerun.
+
+Remaining ambiguity: identical generic titles can describe different issues; semantic equivalence of differently worded titles is not established; shared CVEs in grouped records cannot determine which remediation unit corresponds; different explicit URL paths remain excluded until service-wide scope can be verified; unknown aliases remain unresolved. Do not relax identity or location contradictions merely to meet a metric. The challenge now serves as a development diagnostic, not a held-out test; independent labeling on a separate dataset remains necessary. Neither all-candidate scenario is expected to meet both 90% thresholds.
