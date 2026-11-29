@@ -210,35 +210,39 @@ def unassigned_query():
     return select(Finding).where(effective_owner_predicate().is_(None))
 
 
-@app.get("/", response_class=HTMLResponse)
-def dashboard(request: Request, session: Session = Depends(get_session)):
-    totals = {
-        "assets": session.scalar(select(func.count()).select_from(Asset)),
-        "assessments": session.scalar(select(func.count()).select_from(Assessment)),
-        "findings": session.scalar(select(func.count()).select_from(Finding)),
-        "observations": session.scalar(select(func.count()).select_from(Observation)),
-        "decisions": session.scalar(select(func.count()).select_from(GovernanceDecision)),
+def governance_counts(session: Session) -> dict:
+    """Counts use the same predicates as the governance register."""
+    return {
         "unassigned": session.scalar(select(func.count()).select_from(unassigned_query().subquery())),
-        "pending": session.scalar(select(func.count()).select_from(Finding).join(Asset).where(
+        "pending": session.scalar(select(func.count()).select_from(Finding).where(
             Finding.workflow_state == "pending_triage", effective_owner_predicate().is_not(None))),
         "decided": session.scalar(select(func.count()).select_from(Finding).where(Finding.workflow_state != "pending_triage")),
         "review_due": session.scalar(select(func.count()).select_from(Finding).where(Finding.id.in_(due_review_query()))),
     }
+
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard(request: Request, session: Session = Depends(get_session)):
+    inventory = logical_assets(session)
+    totals = {
+        "assets": len(inventory),
+        "asset_records": sum(len(group.ids) for group in inventory),
+        "assessments": session.scalar(select(func.count()).select_from(Assessment)),
+        "findings": session.scalar(select(func.count()).select_from(Finding)),
+        "observations": session.scalar(select(func.count()).select_from(Observation)),
+        "decisions": session.scalar(select(func.count()).select_from(GovernanceDecision)),
+        **governance_counts(session),
+    }
     severities = dict(session.execute(select(Finding.severity, func.count(Finding.id)).group_by(Finding.severity)).all())
+    outcomes = dict(session.execute(select(Finding.workflow_state, func.count(Finding.id)).group_by(Finding.workflow_state)).all())
     latest = session.scalars(select(Finding).options(joinedload(Finding.asset), joinedload(Finding.assigned_owner), joinedload(Finding.vulnerability))
                              .order_by(Finding.id.desc()).limit(5)).all()
+    permissions = request.state.permissions
     task_counts = {"mine":0,"overdue":0,"approvals":0}
-    if 'governance.tasks.read' in request.state.permissions:
-        assigned = work_item_scope(session,request.state.current_user,request.state.permissions)
-        task_counts['mine']=session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-            assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES)))
-        task_counts['overdue']=session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-            assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES),
-            GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time())))
-        task_counts['approvals']=session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-            assigned,GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES)))
+    if 'governance.tasks.read' in permissions:
+        task_counts = work_queue_counts(session, request.state.current_user, permissions)
     return page(request, "dashboard.html", totals=totals, severities=severities,
-                latest=latest, task_counts=task_counts,
+                outcomes=outcomes, latest=latest, task_counts=task_counts,
                 today=date.today(), active="dashboard")
 
 
@@ -870,13 +874,7 @@ def governance_queue(request: Request, bucket: str = "all", page_num: int = 1, p
     stmt, sorting = ordered(stmt,sort,direction,{"id":Finding.id,"name":func.lower(Vulnerability.title),
         "severity":SEVERITY_RANK,"owner":func.lower(Owner.name),"state":Finding.workflow_state},tie=Finding.id)
     rows, paging = paginate(session, stmt, page_num, page_size)
-    counts = {
-        "unassigned": session.scalar(select(func.count()).select_from(unassigned_query().subquery())),
-        "pending": session.scalar(select(func.count()).select_from(Finding).join(Asset).where(
-            Finding.workflow_state == "pending_triage", effective_owner_predicate().is_not(None))),
-        "decided": session.scalar(select(func.count()).select_from(Finding).where(Finding.workflow_state != "pending_triage")),
-        "review_due": session.scalar(select(func.count()).select_from(Finding).where(Finding.id.in_(due_review_query()))),
-    }
+    counts = governance_counts(session)
     return page(request, "governance.html", findings=rows, paging=paging, sorting=sorting, counts=counts,
                 bucket=bucket, link=lambda **kw: page_href(request, **kw), today=date.today().isoformat(), active="governance")
 
@@ -1290,6 +1288,22 @@ def work_item_scope(session: Session,user: UserAccount,permissions:set[str]):
                GovernanceWorkItem.assignee_role_id.in_(role_ids))
 
 
+def work_queue_counts(session: Session, current: UserAccount, permissions: set[str]) -> dict:
+    """Manager counts cover the managed queue; other accounts see assigned tasks."""
+    assigned=work_item_scope(session,current,permissions)
+    assigned_q=select(GovernanceWorkItem.id).where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
+    counts={'mine':session.scalar(select(func.count()).select_from(assigned_q.subquery())),
+        'overdue':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
+           GovernanceWorkItem.status.in_(OPEN_STATUSES),GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time()),
+           *([] if 'governance.tasks.manage' in permissions else [assigned]))),
+        'pending':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
+           GovernanceWorkItem.status.in_(OPEN_STATUSES),*([] if 'governance.tasks.manage' in permissions else [assigned]))),
+        'approvals':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
+           GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES),
+           *([] if 'governance.tasks.manage' in permissions else [assigned])))}
+    return counts
+
+
 @app.get('/work-items',response_class=HTMLResponse)
 def work_items_page(request: Request,bucket: str='mine',sort: str='due', direction: str='asc',
                     page_num: int=1,page_size: int=10,session:Session=Depends(get_session)):
@@ -1311,16 +1325,7 @@ def work_items_page(request: Request,bucket: str='mine',sort: str='due', directi
         'status':GovernanceWorkItem.status,'type':GovernanceWorkItem.kind,
         'title':func.lower(GovernanceWorkItem.title)},default_key='due',default_dir='asc',tie=GovernanceWorkItem.id)
     rows,paging=paginate(session,stmt,page_num,page_size)
-    assigned_q=select(GovernanceWorkItem.id).where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
-    counts={'mine':session.scalar(select(func.count()).select_from(assigned_q.subquery())),
-        'overdue':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-           GovernanceWorkItem.status.in_(OPEN_STATUSES),GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time()),
-           *([] if 'governance.tasks.manage' in permissions else [assigned]))),
-        'pending':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-           GovernanceWorkItem.status.in_(OPEN_STATUSES),*([] if 'governance.tasks.manage' in permissions else [assigned]))),
-        'approvals':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-           GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES),
-           *([] if 'governance.tasks.manage' in permissions else [assigned])))}
+    counts=work_queue_counts(session,current,permissions)
     previous_decisions=session.scalars(select(GovernanceDecision).where(
         GovernanceDecision.actor_user_id==current.id).order_by(GovernanceDecision.id.desc()).limit(6)).all()
     return page(request,'work_items.html',items=rows,paging=paging,counts=counts,bucket=bucket,
