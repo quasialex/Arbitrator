@@ -33,6 +33,14 @@ ALIASES = {
 }
 
 
+def normalize_cves(raw: object) -> str:
+    """Extract complete CVE identifiers from an explicit source CVE field."""
+    if raw is None:
+        return ""
+    identifiers = re.findall(r"\bCVE-[0-9]{4}-[0-9]{4,}\b", str(raw).upper())
+    return ", ".join(dict.fromkeys(identifiers))
+
+
 def normalize_header(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", value.strip().lower()).strip("_")
 
@@ -141,11 +149,11 @@ def parse_csv(data: bytes, source: str = "generic_csv") -> list[FindingInput]:
                 asset=asset, title=title, severity=normalize_severity(field("severity"), source),
                 plugin_id=field("plugin_id")[:120], description=field("description")[:10_000],
                 remediation=field("remediation")[:10_000], owner=field("owner")[:160],
-                evidence=field("evidence")[:10_000], cve=field("cve")[:64],
+                evidence=field("evidence")[:10_000], cve=normalize_cves(field("cve")),
                 port=field("port")[:20], protocol=field("protocol")[:20],
                 path=field("path")[:200],
                 source_metadata={"csv_columns": {str(k): str(v or "")[:10000] for k,v in row.items()}}
-                    if source == "nessus_csv" else {},
+                    if source == "nessus_csv" else ({"cve": row.get(selected["cve"])} if selected["cve"] else {}),
             ))
         except ImportValidationError as exc:
             raise ImportValidationError(f"Row {row_index}: {exc}") from exc
@@ -287,8 +295,6 @@ def parse_nuclei_jsonl(data: bytes) -> list[FindingInput]:
             if not isinstance(classification, dict):
                 classification = {}
             cve = classification.get("cve-id") or ""
-            if isinstance(cve, list):
-                cve = ", ".join(str(x) for x in cve)
             evidence = event.get("extracted-results") or event.get("matcher-name") or target
             from app.source_adapters import _when
             event_meta = {k: event.get(k) for k in (
@@ -303,7 +309,7 @@ def parse_nuclei_jsonl(data: bytes) -> list[FindingInput]:
                 severity=normalize_severity(info.get("severity"), "nuclei_jsonl"),
                 plugin_id=template_id[:120], description=_json_text(info.get("description")),
                 remediation=_json_text(info.get("remediation")),
-                evidence=_json_text(evidence), cve=str(cve)[:64],
+                evidence=_json_text(evidence), cve=normalize_cves(cve),
                 port=port, protocol=protocol, path=path,
                 detected_at=_when(event.get('timestamp')),
                 source_metadata=event_meta,
@@ -363,7 +369,8 @@ def parse_plextrac_json(data: bytes) -> list[FindingInput]:
                 plugin_id=plugin_id[:120], description=_json_text(item.get("description")),
                 remediation=_json_text(item.get("recommendations") or item.get("recommendation")),
                 owner=_json_text(asset_data.get("assignedTo") or asset_data.get("system_owner") or item.get("assignedTo"), 160),
-                evidence=_json_text(evidence), cve=cve[:64], path=location,
+                evidence=_json_text(evidence), cve=normalize_cves(cve), path=location,
+                source_metadata={"cve": cves},
             ))
     if not output:
         raise ImportValidationError("No PlexTrac affected findings found")
