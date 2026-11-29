@@ -26,7 +26,7 @@
 {% for member in logical.members %}<div class="history-item"><div class="history-marker"></div><div><a class="text-link" href="/assets/{{member.id}}">#{{member.id}} · {{member.identity_key}}</a>{% if member.id == asset.id %} <small>Selected record</small>{% endif %}<p class="field-hint">{{member.exposure}} · {{member.classification_reason}}</p></div></div>{% endfor %}
 {% endif %}
 </section></div>
-<section class="panel" style="margin-bottom:20px">
+<section class="panel asset-reconciliation" style="margin-bottom:20px">
   <div class="panel-top"><div><h2>Asset identity reconciliation</h2><p>Shared addresses or scanner UUIDs are review hints, not proof of identity. Confirm only after verifying the same underlying asset. Confirmed links unify the inventory view without merging source records. Review or revoke direct links from the selected source record.</p></div></div>
   <h3>Possible related assets</h3>
   {% for candidate in identity_candidates %}

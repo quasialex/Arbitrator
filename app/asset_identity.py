@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session, selectinload
 
+from app.classification import address_fields_from_source, classify_asset
 from app.models import (
     Asset, AssetIdentityEvent, Finding, ImportBatch, Observation,
     ObservationSourceMetadata, UserAccount,
@@ -188,7 +189,20 @@ class LogicalAsset:
 
     @property
     def exposure(self) -> str:
-        values = {member.exposure for member in self.members}
+        # An automatically unclassified DNS-only record lacks address evidence;
+        # it is not a conflicting classification. Preserve explicit review decisions,
+        # special-use addresses and genuine Internal/External conflicts.
+        values = {
+            member.exposure for member in self.members
+            if not (
+                member.exposure == "Review required"
+                and member.classification_source == "automatic"
+                and member.hostname
+                and not member.ip_address
+                and address_fields_from_source(member.identity_key)[1] is None
+                and member.classification_reason == classify_asset(member.identity_key)[1]
+            )
+        }
         return next(iter(values)) if len(values) == 1 else "Review required"
 
     @property
