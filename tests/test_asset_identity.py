@@ -184,3 +184,15 @@ def test_logical_inventory_and_detail_view(web):
     with factory() as session:
         assert session.get(Asset, bid).ip_address is None
         assert len(identity_history(session, aid)) == 2
+
+def test_reconciliation_forms_have_scoped_vertical_resize_and_bounded_grid():
+    from pathlib import Path
+    from bs4 import BeautifulSoup
+    root = Path(__file__).resolve().parents[1]
+    page = BeautifulSoup((root / "app/templates/asset_detail.html").read_text(), "html.parser")
+    forms = page.select(".asset-reconciliation form")
+    assert len(forms) == 3
+    assert all(form.select_one('textarea[name="rationale"]') for form in forms)
+    css = (root / "app/static/site.css").read_text()
+    assert ".asset-reconciliation .upload-form {min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr);}" in css
+    assert ".asset-reconciliation .upload-form textarea {width:100%;max-width:100%;box-sizing:border-box;resize:vertical;}" in css
