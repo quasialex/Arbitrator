@@ -43,6 +43,7 @@ def _address_fields(asset: Asset) -> set[str]:
 def _metadata_query():
     return (
         select(Finding.asset_id, ImportBatch.source, ObservationSourceMetadata.source_data)
+        .select_from(ObservationSourceMetadata)
         .join(Observation, Observation.id == ObservationSourceMetadata.observation_id)
         .join(Finding, Finding.id == Observation.finding_id)
         .join(ImportBatch, ImportBatch.id == Observation.batch_id)
