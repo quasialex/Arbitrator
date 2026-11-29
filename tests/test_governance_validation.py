@@ -161,3 +161,41 @@ def test_direct_decision_requires_current_review_date(scenario, action):
         assert db.scalar(select(GovernanceDecision)).action == action
         assert db.get(Finding, ids["finding"]).status == "open"
     assert f'/findings/{ids["finding"]}' in client.get("/governance?bucket=review_due").text
+
+def test_latest_decision_supersedes_review_deadline_without_erasing_history(scenario):
+    client, factory, ids = scenario
+    token = login_as(client, "approver")
+    path = f"/findings/{ids['finding']}/decisions"
+    for action, review in [("accept_risk", date.today().isoformat()), ("escalate", ""), ("request_remediation", "")]:
+        response = client.post(path, data={"csrf_token": token, "action": action,
+            "rationale": "Documented risk treatment decision.", "review_date": review},
+            follow_redirects=False)
+        assert response.status_code == 303
+    with factory() as db:
+        finding = db.get(Finding, ids["finding"])
+        decisions = db.scalars(select(GovernanceDecision).order_by(GovernanceDecision.id)).all()
+        assert [d.action for d in decisions] == ["accept_risk", "escalate", "request_remediation"]
+        assert finding.workflow_state == "remediation_requested"
+        assert finding.status == "open"
+        assert all(d.actor_user_id == ids["approver"] for d in decisions)
+        followup = create_assessment(db, "Governance lab", "Synthetic retest")
+        result = import_findings(db, b"asset,title,severity\nweb.example.test,Synthetic weak TLS,High\n",
+                                 "retest.csv", "generic_csv", followup.id)
+        assert result.reobserved == 1
+        assert finding.workflow_state == "remediation_requested"
+        assert finding.status == "open"
+    assert f'/findings/{ids["finding"]}' not in client.get("/governance?bucket=review_due").text
+
+
+def test_risk_approval_requires_remediation_owner(scenario):
+    client, factory, ids = scenario
+    with factory() as db:
+        assign_finding(db, ids["finding"], "unassigned")
+    path = create_task(client, login_as(client, "analyst"), ids)
+    token = login_as(client, "approver")
+    response = transition(client, token, path, "approved", future())
+    assert response.status_code == 303
+    with factory() as db:
+        assert db.scalar(select(GovernanceWorkItem)).status == "pending"
+        assert db.scalar(select(GovernanceDecision)) is None
+        assert len(db.scalars(select(GovernanceWorkEvent)).all()) == 1
