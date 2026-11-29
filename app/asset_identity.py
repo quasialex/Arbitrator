@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 
 from sqlalchemy import select, func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
     Asset, AssetIdentityEvent, Finding, ImportBatch, Observation,
@@ -154,3 +154,97 @@ def identity_candidates(session: Session, asset: Asset, limit: int = 20) -> list
         ]
         result.append(IdentityCandidate(peer, "; ".join(reasons)))
     return result
+
+
+@dataclass(frozen=True)
+class LogicalAsset:
+    """Presentation group derived solely from currently confirmed identity links."""
+    members: tuple[Asset, ...]
+
+    @property
+    def primary(self) -> Asset:
+        return self.members[0]
+
+    @property
+    def ids(self) -> tuple[int, ...]:
+        return tuple(member.id for member in self.members)
+
+    @property
+    def source_identities(self) -> tuple[str, ...]:
+        return tuple(member.identity_key for member in self.members)
+
+    @property
+    def addresses(self) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+        dns, ipv4, ipv6 = set(), set(), set()
+        for member in self.members:
+            for value in _address_fields(member):
+                try:
+                    ip = ipaddress.ip_address(value)
+                except ValueError:
+                    dns.add(value)
+                else:
+                    (ipv4 if ip.version == 4 else ipv6).add(str(ip))
+        return tuple(sorted(dns)), tuple(sorted(ipv4)), tuple(sorted(ipv6))
+
+    @property
+    def exposure(self) -> str:
+        values = {member.exposure for member in self.members}
+        return next(iter(values)) if len(values) == 1 else "Review required"
+
+    @property
+    def service_codes(self) -> tuple[str, ...]:
+        return tuple(sorted({member.service_code for member in self.members if member.service_code}))
+
+    @property
+    def external_refs(self) -> tuple[str, ...]:
+        return tuple(sorted({member.external_ref for member in self.members if member.external_ref}))
+
+    @property
+    def team_ids(self) -> set[int]:
+        return {membership.team_id for member in self.members for membership in member.memberships}
+
+    def matches(self, query: str) -> bool:
+        fields = [value for member in self.members for value in (
+            member.identity_key, member.display_name, member.hostname,
+            member.ip_address, member.external_ref, member.service_code,
+        ) if value]
+        fields.extend(value for addresses in self.addresses for value in addresses)
+        return any(query.casefold() in value.casefold() for value in fields)
+
+
+def logical_assets(session: Session) -> list[LogicalAsset]:
+    """Build connected presentation groups without altering any persisted asset.
+
+    Lowest existing asset ID is the deterministic display representative.
+    Direct edges remain separately auditable and correlation stays direct-only.
+    """
+    assets = {asset.id: asset for asset in session.scalars(
+        select(Asset).options(selectinload(Asset.memberships)).order_by(Asset.id)
+    )}
+    neighbors = {asset_id: set() for asset_id in assets}
+    seen = set()
+    for event in session.scalars(select(AssetIdentityEvent).order_by(AssetIdentityEvent.id.desc())):
+        pair = (event.left_asset_id, event.right_asset_id)
+        if pair in seen:
+            continue
+        seen.add(pair)
+        left, right = pair
+        if event.action == "confirm" and left in assets and right in assets:
+            neighbors[left].add(right)
+            neighbors[right].add(left)
+    groups = []
+    visited = set()
+    for asset_id in assets:
+        if asset_id in visited:
+            continue
+        component = set()
+        pending = [asset_id]
+        while pending:
+            current = pending.pop()
+            if current in component:
+                continue
+            component.add(current)
+            pending.extend(neighbors[current] - component)
+        visited.update(component)
+        groups.append(LogicalAsset(tuple(assets[member_id] for member_id in sorted(component))))
+    return groups
