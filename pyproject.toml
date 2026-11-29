@@ -25,7 +25,7 @@ addopts = "-ra"
 source = ["app"]
 
 [tool.setuptools]
-packages = ["app", "scripts"]
+packages = ["app", "app.static", "app.templates", "scripts"]
 
 [tool.setuptools.package-data]
 app = ["templates/*.html", "static/*.css", "static/*.svg"]
