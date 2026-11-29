@@ -83,7 +83,8 @@ def test_correlation_uses_cve_after_old_limit(db_session):
     assert findings["tenable_json"].vulnerability.cve.split(", ") == CVES
     matches = find_candidates(db_session, findings["tenable_json"].id)
     assert [(m.finding.id, m.confidence) for m in matches] == [
-        (findings["nessus_csv"].id, "High")
+        (findings["nessus_csv"].id, "Review")
     ]
     assert CVES[-1] in matches[0].reason
+    assert "grouped CVE evidence" in matches[0].reason
     assert len(findings) == 2
