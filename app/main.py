@@ -24,6 +24,7 @@ from app.models import (Asset, Finding, Vulnerability, Observation, GovernanceDe
                         ImportBatch, Assessment, Engagement, Owner, DecisionMaker, AssetTeam, GovernanceRole, RoutingRule, UserAccount, AccessRole, UserRole, LoginSession, GovernanceWorkItem, GovernanceWorkEvent, UserPreference, UserConnectorCredential, ServiceNowGroupMapping, ServiceNowIncidentLink, ServiceNowSyncRecord)
 from app.services import import_findings, create_assessment
 from app.correlation import find_candidates
+from app.asset_identity import identity_candidates, identity_history, confirmed_asset_ids, review_identity
 from app.servicenow import configure_group, create_incident, refresh_incident, sync_finding_notes, search_groups, select_group
 from app.routing import create_routing_rule, update_routing_rule, apply_routing, route_finding
 from app.auth import (COOKIE_NAME, PERMISSIONS, seed_roles, hash_password, verify_password, create_user,
@@ -665,7 +666,14 @@ def asset_detail(asset_id: int, request: Request, page_num: int = 1, page_size: 
     stmt,sorting=ordered(stmt,sort,direction,{'id':Finding.id,'finding':func.lower(Vulnerability.title),
          'severity':SEVERITY_RANK,'owner':func.lower(Owner.name),'state':Finding.workflow_state},tie=Finding.id)
     related,paging=paginate(session,stmt,page_num,page_size)
+    history = identity_history(session, asset_id)
+    peers = {event.right_asset_id if event.left_asset_id == asset_id else event.left_asset_id
+             for event in history}
+    peer_assets = {peer.id: peer for peer in session.scalars(select(Asset).where(Asset.id.in_(peers)))} if peers else {}
     return page(request, "asset_detail.html", asset=asset, related=related, paging=paging, sorting=sorting,
+                identity_candidates=identity_candidates(session, asset), identity_history=history,
+                linked_assets=[peer_assets[peer_id] for peer_id in sorted(confirmed_asset_ids(session, asset_id))],
+                identity_peers=peer_assets,
                 link=lambda **kw: page_href(request, **kw), groups=teams(session),
                 error=request.query_params.get("error"), notice=request.query_params.get("notice"), active="assets")
 
@@ -687,6 +695,17 @@ def update_asset(asset_id: int, display_name: str = Form(...), exposure: str = F
     except ValueError as exc:
         return redirect_to(f"/assets/{asset_id}", error=str(exc))
     return redirect_to(f"/assets/{asset_id}", notice="Asset updated")
+
+
+@app.post("/assets/{asset_id}/identity", dependencies=[Depends(require_csrf)])
+def update_asset_identity(asset_id: int, request: Request, peer_id: int = Form(...),
+                          action: str = Form(...), rationale: str = Form(...),
+                          session: Session = Depends(get_session)):
+    try:
+        review_identity(session, asset_id, peer_id, request.state.current_user.id, action, rationale)
+    except ValueError as exc:
+        return redirect_to(f"/assets/{asset_id}", error=str(exc))
+    return redirect_to(f"/assets/{asset_id}", notice="Asset identity review recorded")
 
 
 @app.get("/findings", response_class=HTMLResponse)
