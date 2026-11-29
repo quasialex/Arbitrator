@@ -320,8 +320,12 @@ def servicenow_request(session:Session,user_id:int,method:str,path:str,body=None
         return obj['result']
     except httpx.HTTPStatusError as exc:
         raise ConnectorError(f'ServiceNow API returned HTTP {exc.response.status_code}') from None
-    except (httpx.TimeoutException,httpx.NetworkError,httpx.DecodingError):
-        raise ConnectorError('ServiceNow request failed') from None
+    except ConnectorError:
+        raise
+    except httpx.TimeoutException:
+        raise ConnectorError('ServiceNow request timed out; remote write outcome may be unknown') from None
+    except (httpx.HTTPError, ValueError):
+        raise ConnectorError('ServiceNow request failed or returned malformed JSON') from None
     finally:
         if own: c.close()
 
