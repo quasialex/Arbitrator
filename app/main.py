@@ -725,6 +725,31 @@ def findings_page(request: Request, severity: str = "", q: str = "", owner: str 
                 notice=request.query_params.get("notice"), error=request.query_params.get("error"))
 
 
+def group_observations(observations: list[Observation]) -> list[dict]:
+    """Group evidence for display, without changing any stored observations."""
+    assessments = {}
+    for observation in observations:
+        batch = observation.batch
+        assessment = batch.assessment
+        group = assessments.setdefault(assessment.id, {
+            "assessment": assessment, "batches": {}, "count": 0,
+        })
+        entry = group["batches"].setdefault(batch.id, {
+            "batch": batch, "observations": [],
+        })
+        entry["observations"].append(observation)
+        group["count"] += 1
+
+    groups = sorted(assessments.values(), key=lambda group: (
+        group["assessment"].started_at, group["assessment"].id,
+    ), reverse=True)
+    for group in groups:
+        group["batches"] = sorted(group["batches"].values(), key=lambda entry: (
+            entry["batch"].imported_at, entry["batch"].id,
+        ), reverse=True)
+    return groups
+
+
 @app.get("/findings/{finding_id}", response_class=HTMLResponse)
 def finding_detail(finding_id: int, request: Request, session: Session = Depends(get_session)):
     finding = session.scalar(select(Finding).where(Finding.id == finding_id)
@@ -738,6 +763,7 @@ def finding_detail(finding_id: int, request: Request, session: Session = Depends
     decisions = session.scalars(select(GovernanceDecision).where(GovernanceDecision.finding_id == finding_id)
                                 .order_by(GovernanceDecision.id.desc())).all()
     return page(request, "finding_detail.html", finding=finding, observations=observations,
+                evidence_groups=group_observations(observations),
                 correlation_candidates=find_candidates(session,finding_id),
                 decisions=decisions, groups=teams(session), approvers=approvers(session),
                  snow_incident=session.get(ServiceNowIncidentLink,finding_id),
