@@ -747,6 +747,17 @@ def group_observations(observations: list[Observation]) -> list[dict]:
         group["batches"] = sorted(group["batches"].values(), key=lambda entry: (
             entry["batch"].imported_at, entry["batch"].id,
         ), reverse=True)
+        for entry in group["batches"]:
+            # Show the timestamp once for observations in the same displayed
+            # minute; the precise source timestamp remains on each observation.
+            by_minute = {}
+            for observation in entry["observations"]:
+                minute = observation.detected_at.replace(second=0, microsecond=0)
+                by_minute.setdefault(minute, []).append(observation)
+            entry["time_groups"] = [
+                {"minute": minute, "observations": items}
+                for minute, items in sorted(by_minute.items(), reverse=True)
+            ]
     return groups
 
 
