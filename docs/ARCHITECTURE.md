@@ -134,3 +134,12 @@ documented results and limitations.
 - [Validation](VALIDATION.md)
 - [Diagram Sources](diagrams/)
 
+### Asset identity reconciliation
+
+An asset source identity key is immutable. The asset register deliberately retains independent records for an IP address and a hostname, even when a scanner indicates that they might refer to the same infrastructure. The asset detail page suggests related records from exact normalized IP/FQDN overlap in asset fields and existing Nuclei IP or Tenable hostname/UUID observation metadata. These are historical hints, not DNS verification or proof that the addresses still belong to the same machine. No network lookup is performed.
+
+An authorized user with `assets.write` may confirm a pair of records or revoke an existing link, with a required rationale. The append-only `asset_identity_events` table retains the actor, action, peer IDs and UTC time; the most recent event determines whether that direct link is active. Existing databases receive the additive table through the existing initialization mechanism. No finding fingerprint, observation, ownership, incident or governance decision is moved or rewritten.
+
+Cross-source correlation can consider the directly linked asset IDs, but such matches remain Review confidence even when CVE and location match. No transitive inference, automatic merging, automatic ownership propagation or change of finding status occurs. Links do not collapse the inventory count. Revocation removes the pair from future candidate evaluation without erasing review history.
+
+The local capstone implementation streams retained scanner metadata when displaying asset suggestions; large installations would require an indexed identifier-claim store and pagination. The current approach has not been benchmarked for large asset inventories. Shared IPs, DNS changes, NAT, recycled addresses and reused identifiers require independent analyst verification.
