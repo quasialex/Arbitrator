@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session, joinedload
 from app.models import Finding
 from app.importers import normalize_cves
 from app.asset_identity import confirmed_asset_ids
+from app.correlation_context import (latest_contexts, context_conflict,
+    same_component_scope, shared_structured_issue)
 
 
 @dataclass(frozen=True)
@@ -62,29 +64,62 @@ def find_candidates(session:Session,finding_id:int,limit:int=10)->list[Candidate
     potential=session.scalars(select(Finding).where(Finding.asset_id.in_(asset_ids),
                      Finding.id!=reference.id).options(joinedload(Finding.vulnerability)).order_by(Finding.id)).all()
     matches=[]
+    potential = [other for other in potential if other.vulnerability.source != vuln.source]
+    # These explicit enrichment fields currently have a defined contract only
+    # for organization-normalized CSVs. Never infer them from arbitrary text.
+    context_sources = {"generic_csv", "nessus_csv"}
+    left_context = {}
+    contexts = {}
+    eligible = [other.id for other in potential if other.vulnerability.source in context_sources]
+    if eligible and vuln.source in context_sources:
+        left_context = latest_contexts(session, [reference.id]).get(reference.id, {})
+        if left_context:
+            contexts = latest_contexts(session, eligible)
+    left_location = _location_parts(reference.location)
     for other in potential:
         peer=other.vulnerability
-        if peer.source==vuln.source:continue
-        if _location_conflicts(reference.location, other.location):
+        right_context = contexts.get(other.id, {})
+        if context_conflict(left_context, right_context):
             continue
-        same_location=bool(reference.location and other.location and reference.location==other.location)
-        port, protocol, _ = _location_parts(reference.location)
-        strong_location = same_location and bool(port and protocol)
+        right_location = _location_parts(other.location)
         peer_cves = _cves(peer.cve)
         shared=cves & peer_cves
-        # Conflicting explicit CVE lists cannot be rescued by a generic title match.
+        # Explicitly contradictory CVEs, ports and transports are never rescued.
         if cves and peer_cves and not shared:
             continue
+        if any(a and b and a != b for a, b in zip(left_location[:2], right_location[:2])):
+            continue
+        same_service = bool(all(left_location[:2]) and left_location[:2] == right_location[:2])
+        path_conflict = bool(left_location[2] and right_location[2]
+                             and left_location[2] != right_location[2])
+        component_exception = (
+            path_conflict and same_service and len(cves) == len(peer_cves) == 1
+            and bool(shared) and same_component_scope(left_context, right_context)
+        )
+        if path_conflict and not component_exception:
+            continue
+        same_location=bool(reference.location and other.location and reference.location==other.location)
+        strong_location = same_location and same_service
+        structured = (strong_location and shared_structured_issue(left_context, right_context))
         if shared:
             reason='Shared '+', '.join(sorted(shared))
-            if not strong_location:
+            if component_exception:
+                reason += '; explicit shared component scope across distinct paths'
+            elif not strong_location:
                 reason += '; service location incomplete or not identical'
+            if structured:
+                reason += '; matching structured issue context'
             if other.asset_id != reference.asset_id:
                 reason += '; analyst-confirmed asset identity link'
             single_cve = len(cves) == len(peer_cves) == 1
             if not single_cve:
                 reason += '; grouped CVE evidence requires review'
             matches.append(Candidate(other,'High' if strong_location and single_cve and other.asset_id == reference.asset_id else 'Review',reason))
+        elif structured:
+            reason = 'Matching explicit component, affected object and weakness ID'
+            if other.asset_id != reference.asset_id:
+                reason += '; analyst-confirmed asset identity link'
+            matches.append(Candidate(other, 'Review', reason))
         elif (_title(vuln.title)==_title(peer.title) and len(_title(vuln.title))>=12
               and (not reference.location or not other.location or same_location
                    or _location_overlap(reference.location, other.location))):

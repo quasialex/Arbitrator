@@ -23,3 +23,16 @@ PlexTrac port collections may contain direct port objects, keyed objects or nest
 The connector uses the documented vulnerability export endpoint (`POST /vulns/export`), status polling and returned chunk identifiers. The legacy `last_seen` selection maps to `last_found`; `first_found` and `indexed_at` are also supported. Explicit end dates are inclusive UTC calendar dates; records with unverifiable timestamps cause the export to fail rather than escape the requested range. Defaults are OPEN/REOPENED findings and NONE/RECASTED severity modifications. Multiple values in a tag category are ORed; different categories are ANDed, as documented by Tenable. No separate category-union requests or external DNS lookups are performed. Failed, cancelled or incomplete exports are rejected before ingestion. Polling remains bounded to ten attempts; long-running exports and automatic retry/resume are not implemented.
 
 Contract references: [Tenable vulnerability exports](https://developer.tenable.com/reference/exports-vulns-request-export), [filter examples](https://developer.tenable.com/docs/refine-vulnerability-export-requests), [export status](https://developer.tenable.com/reference/exports-vulns-export-status). Tests use synthetic HTTP responses and no live credentials; actual vendor behavior, permissions, throughput and rate limits remain unverified.
+
+### Optional structured correlation context (CSV)
+
+Generic consultant CSV and Nessus CSV accept optional organization-normalized fields:
+
+| Column | Interpretation |
+|---|---|
+| `component_instance` | Stable identifier for the specific deployed component, not merely a product name |
+| `affected_object` | Stable identifier for the affected operation, parameter, library or other object |
+| `weakness_id` | Explicit CWE identifier, e.g. `CWE-89` |
+| `correlation_scope` | `component` or `endpoint` |
+
+These are optional enrichment fields, not native Nessus export fields. Use a consistent organizational namespace and case-sensitive component/object identifiers. Missing or invalid values provide no positive evidence. Context is retained per observation and used only when consistent across the latest imported batch. It supports advisory matching and never automatically confirms asset identity, merges findings or changes governance state. See [Validation methodology](VALIDATION.md#structured-correlation-evidence-additional-experiment) for the conditional 90% precision and recall result and its limitations.

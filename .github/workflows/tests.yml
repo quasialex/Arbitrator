@@ -32,6 +32,12 @@ jobs:
         run: |
           python -m scripts.evaluate_correlation_challenge --runs 3 --output docs/evidence/challenge_ci.json
           python -m scripts.evaluate_correlation_challenge --runs 3 --confirm-aliases --output docs/evidence/challenge_assisted_ci.json
+      - name: Evaluate structured correlation evidence
+        run: |
+          python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --without-context --output docs/evidence/context_ablation_ci.json
+          python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --without-context --confirm-aliases --output docs/evidence/context_ablation_assisted_ci.json
+          python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --output docs/evidence/context_ci.json
+          python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --confirm-aliases --output docs/evidence/context_assisted_ci.json
       - name: Verify SQLite restore
         run: python -m scripts.verify_sqlite_backup --output docs/evidence/backup_ci.json
       - name: Verify source archive cleanliness
@@ -49,4 +55,8 @@ jobs:
             docs/evidence/correlation_assisted_ci.json
             docs/evidence/challenge_ci.json
             docs/evidence/challenge_assisted_ci.json
+            docs/evidence/context_ablation_ci.json
+            docs/evidence/context_ablation_assisted_ci.json
+            docs/evidence/context_ci.json
+            docs/evidence/context_assisted_ci.json
             docs/evidence/backup_ci.json

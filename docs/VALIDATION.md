@@ -8,6 +8,17 @@
 - `scripts.benchmark_correlation` constructs **1,000** synthetic CSV finding instances, divided into two named assessment sources, with **500 labeled paired comparisons**. The synthetic evaluation deliberately includes identical issue/service matches, same-CVE different-service candidates, unresolved asset aliases, and unrelated findings. Timing excludes database initialization.
 - `scripts.verify_sqlite_backup` demonstrates non-destructive SQLite backup and restore validation using the native online backup API and content integrity checks.
 
+## Correlation acceptance criterion — 29 November 2026
+
+| Criterion | Recorded result | Assessment |
+|---|---|---|
+| Candidate precision ≥90% | 90% (9 TP / 10 suggested pairs) | Met on enriched synthetic challenge with verified identity links |
+| Candidate recall ≥90% | 90% (9 TP / 10 true pairs) | Met under the same conditions |
+| Independent labeling and generalization | Developer-authored synthetic truth; no independent held-out dataset | Outstanding |
+| Functional regression validation | 277 tests passed locally in 21.44 s | Passed at PR #23 implementation baseline |
+
+The numerical acceptance thresholds are demonstrably met **conditionally**, with Review candidates included and both normalized source enrichment and analyst-confirmed identity links supplied. This is not full satisfaction of the independently labeled accuracy criterion. The unassisted enriched result is 88.89% precision and 80% recall; the original unenriched challenge remains below both thresholds. All results, denominators, checksums, timings and limitations are retained below. Freeze this functional baseline for security hardening and deployment validation; do not reinterpret the thresholds or alter ground truth.
+
 ## Historical synthetic baseline (three local runs)
 
 | Measure | Result |
@@ -115,3 +126,31 @@ Subsequent refinement permits exact normalized title matches with positively ove
 Both revised High-confidence-only scenarios measured 3 TP, 0 FP, 9 FN and 228 TN (100% precision, 25% recall, 40% F1). This small sample does not establish reliable field precision. Timing differences between runs are descriptive, not evidence of a controlled performance improvement. Neither revised scenario meets both 90% thresholds.
 
 Remaining ambiguity: identical generic titles can describe different issues; semantic equivalence of differently worded titles is not established; shared CVEs in grouped records cannot determine which remediation unit corresponds; different explicit URL paths remain excluded until service-wide scope can be verified; unknown aliases remain unresolved. Do not relax identity or location contradictions merely to meet a metric. The challenge now serves as a development diagnostic, not a held-out test; independent labeling on a separate dataset remains necessary. Neither all-candidate scenario is expected to meet both 90% thresholds.
+
+## Structured correlation evidence (additional experiment)
+
+Optional organization-normalized columns on generic CSV and Nessus CSV imports support `component_instance`, `affected_object`, `weakness_id` (CWE identifier) and `correlation_scope` (`component` or `endpoint`). These are enrichment fields, not claimed to be native Nessus export columns. Component and object identifiers must be stable, case-sensitive identifiers in a common organizational namespace; product names, generic descriptions and CVE overlap alone do not establish instance identity. Missing or invalid values provide no evidence. The original source identity and fingerprints remain unchanged. Context is retained per observation; observation deduplication distinguishes different context values. Only consistent, nonempty context across the latest imported batch is used. A new batch without context does not silently inherit old context.
+
+The matcher excludes explicitly conflicting component/object/weakness identifiers when both sources provide normalized context. A same-location match with explicit common component, affected object, weakness and scope may be suggested at Review confidence even if titles differ. Distinct URL paths can be considered at Review only when both sources explicitly declare the same component instance and component scope, have identical known port and transport, and share one identical CVE. Conflicting CVEs, ports, transports and unverified asset identities remain excluded. No automatic merges, state changes or finding-level identity confirmation are introduced. Context is source-supplied and not independently verified; analysts must assess its correctness.
+
+A separate developer-authored synthetic experiment (`sample_data/correlation_evidence_challenge.json`, 31 records, 228 cross-source pairs, 10 positives) models enriched assessments. The original 1,000-record benchmark and frozen 32-record challenge are unchanged. Compare the same enriched fixture with its optional columns omitted (ablation) versus included, and repeat with/without explicitly verified synthetic asset links. The ground truth, titles, CVEs, locations and pair universe stay the same across all four scenarios.
+
+```bash
+python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --without-context
+python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --without-context --confirm-aliases
+python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3
+python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --confirm-aliases
+```
+
+Measured locally on Linux/Python 3.14.4 on 29 November 2026, three runs per scenario, with the same fixture SHA-256 `77dfeaf9034389536c1d19d2de494c735d42df1b38cca4011cc25307affacade`. The full regression suite passed 277 tests in 21.44 seconds before the documentation-only update.
+
+| Context | Identity scenario | TP | FP | FN | TN | Precision | Recall | F1 | Median import ms | Median evaluation ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Omitted | Unassisted | 5 | 2 | 5 | 216 | 71.43% | 50% | 58.82% | 50.25 | 15.88 |
+| Omitted | Verified links | 6 | 2 | 4 | 216 | 75% | 60% | 66.67% | 48.48 | 15.28 |
+| Included | Unassisted | 8 | 1 | 2 | 217 | 88.89% | 80% | 84.21% | 49.27 | 19.16 |
+| Included | Verified links | 9 | 1 | 1 | 217 | 90% | 90% | 90% | 36.61 | 13.90 |
+
+All four High-confidence-only scenarios measured 2 TP, 0 FP, 8 FN and 218 TN (100% precision, 20% recall, 33.33% F1). The combined scenario meets both numerical thresholds on this specific enriched synthetic fixture when Review candidates are included. Compared with the same fixture without context or identity links, precision increased by 18.57 percentage points and recall by 40 points. The four trials use identical labels and pair universes, but repeated timings on a small local dataset do not establish production performance. The independent validation objective remains unfulfilled.
+
+The intentionally unresolved alias remains a false negative, and two distinct root causes with identical coarse context remain a false-positive candidate. The measured numerical threshold pass in the assisted enriched scenario is conditional on correct supplied context and verified identity. The older challenge's missing evidence cannot be inferred reliably. This experiment is not a representative or independently labeled dataset; it demonstrates a conditional capability and its remaining failure modes, not attainment of the independent validation objective. Enrichment and identity verification effort are excluded from evaluation timing.
