@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from hashlib import sha256
 from datetime import date, datetime
 from math import ceil
 from pathlib import Path
@@ -51,6 +52,9 @@ async def lifespan(_):
 app = FastAPI(title="Arbitrator", version="0.18.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+templates.env.globals["site_css_version"] = sha256(
+    (BASE_DIR / "static" / "site.css").read_bytes()
+).hexdigest()[:12]
 
 
 def required_permission(path: str, method: str) -> str | None:
