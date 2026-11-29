@@ -44,15 +44,15 @@
       <div class="panel-top"><div><h2 id="work-status-title">Update status</h2><p>Record a decision with supporting rationale</p></div></div>
       {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
       {% if notice %}<div class="alert success" role="status">{{ notice }}</div>{% endif %}
-      {% if item.status in ['pending','in_progress'] and (can_resolve or can_manage or can_approve) %}
+      {% if allowed_statuses %}
       <form method="post" action="/work-items/{{ item.id }}/action" class="upload-form">
         <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
         <label for="work-status">Status</label>
         <select id="work-status" name="status" required>
-          {% if item.status=='pending' and (can_resolve or can_manage) %}<option value="in_progress">In progress</option>{% endif %}
-          {% if item.kind=='risk_approval' and can_approve %}<option value="approved">Approve risk acceptance</option><option value="rejected">Reject</option>{% endif %}
-          {% if (can_resolve or can_manage) and item.kind!='risk_approval' %}<option value="completed">Complete</option>{% endif %}
-          {% if can_manage %}<option value="cancelled">Cancel</option>{% endif %}
+          {% if 'in_progress' in allowed_statuses %}<option value="in_progress">In progress</option>{% endif %}
+          {% if 'approved' in allowed_statuses %}<option value="approved">Approve risk acceptance</option><option value="rejected">Reject</option>{% endif %}
+          {% if 'completed' in allowed_statuses %}<option value="completed">Complete</option>{% endif %}
+          {% if 'cancelled' in allowed_statuses %}<option value="cancelled">Cancel</option>{% endif %}
         </select>
         <label for="work-rationale">Rationale</label>
         <textarea id="work-rationale" name="rationale" required minlength="10" maxlength="5000" rows="4" placeholder="Document why this action is appropriate"></textarea>
@@ -64,7 +64,7 @@
         <button class="button primary">Save status</button>
       </form>
       {% else %}
-      <p class="helper">No further status changes are available for this item.</p>
+      <p class="helper">No status changes are available to you for this item.</p>
       {% endif %}
     </section>
     <section class="panel work-card work-audit work-audit-panel" aria-labelledby="work-audit-title">
