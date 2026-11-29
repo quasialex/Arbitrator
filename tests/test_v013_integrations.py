@@ -35,9 +35,10 @@ def test_tenable_filter_contract_custom_fields():
     assert filters['tag.Environment']==['Production']
     assert filters['tag.Business Criticality']==['High','Critical']
     assert filters['vpr_score']=={'gte':5.5}
-    assert time_field=='last_seen'
+    assert time_field=='last_found'
     assert upper.isoformat().startswith('2026-10-16')
-    assert filters['last_seen']>0
+    assert filters['last_found']>0
+    assert 'last_seen' not in filters
 
 
 @pytest.mark.parametrize('arguments',[
@@ -105,7 +106,7 @@ def test_servicenow_incident_and_idempotent_sync(db_session,demo_account,demo_fi
     finding,team=demo_finding
     save_servicenow_credentials(db_session,demo_account.id,
         'https://demo.service-now.com','robot','test-password')
-    configure_group(db_session,team.id,'a'*32)
+    configure_group(db_session,team.id,'a'*32,instance_url='https://demo.service-now.com')
     engagement=Engagement(name='Test engagement',client='Example')
     db_session.add(engagement);db_session.flush()
     assessment=Assessment(engagement_id=engagement.id,name='Web test')

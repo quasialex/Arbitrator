@@ -40,8 +40,8 @@ def test_edit_forms_use_consistent_centered_container():
 def test_release_version_and_route_compatibility():
     import tomllib
     config = tomllib.loads((ROOT / 'pyproject.toml').read_text())
-    assert config['project']['version'] == '0.18.0'
-    assert app.version == '0.18.0'
+    assert config['project']['version'] == '0.19.0'
+    assert app.version == '0.19.0'
     html = (ROOT / 'app/templates/routing_edit.html').read_text()
     assert 'action="/ownership/routing/{{rule.id}}/edit"' in html
     assert 'action="/ownership/teams/{{team.id}}"' in (ROOT / 'app/templates/team_edit.html').read_text()

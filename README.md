@@ -4,7 +4,7 @@
 
 Arbitrator is a Python/FastAPI application for consolidating security assessment results, assigning remediation responsibility and recording risk-governance decisions. It supports multi-source evidence, traceable finding histories, role-based access controls and governance work items.
 
-> **Status:** v0.18.0 — an open-source development release. Suitable for local demonstration and authorized test data. Not independently security-audited or production-hardened. Tenable and ServiceNow connectors have automated mocked tests but still require live-environment validation.
+> **Status:** v0.19.0 — feature-complete functional baseline (development preview). Suitable for local demonstration and authorized test data. Not independently security-audited or production-hardened. Tenable and ServiceNow connectors have automated mocked tests but still require live-environment validation.
 
 ## Features
 
@@ -15,6 +15,10 @@ Arbitrator is a Python/FastAPI application for consolidating security assessment
 - Manage user accounts, configurable RBAC roles and per-account display preferences.
 - Optional encrypted Tenable API export and ServiceNow incident/group integration.
 - Sortable, filterable registers with pagination; local synthetic campaign and benchmark fixtures.
+- Reversible analyst-confirmed asset identity links and consolidated inventory views.
+- Advisory cross-source correlation with explicit service constraints, optional structured CSV evidence and confidence explanations.
+
+See [Changelog](CHANGELOG.md) for the functional baseline and validation limitations.
 
 ## Quick start
 

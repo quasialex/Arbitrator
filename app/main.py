@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from hashlib import sha256
 from datetime import date, datetime
 from math import ceil
 from pathlib import Path
@@ -23,13 +24,14 @@ from app.models import (Asset, Finding, Vulnerability, Observation, GovernanceDe
                         ImportBatch, Assessment, Engagement, Owner, DecisionMaker, AssetTeam, GovernanceRole, RoutingRule, UserAccount, AccessRole, UserRole, LoginSession, GovernanceWorkItem, GovernanceWorkEvent, UserPreference, UserConnectorCredential, ServiceNowGroupMapping, ServiceNowIncidentLink, ServiceNowSyncRecord)
 from app.services import import_findings, create_assessment
 from app.correlation import find_candidates
+from app.asset_identity import identity_candidates, identity_history, confirmed_asset_ids, review_identity, logical_assets
 from app.servicenow import configure_group, create_incident, refresh_incident, sync_finding_notes, search_groups, select_group
 from app.routing import create_routing_rule, update_routing_rule, apply_routing, route_finding
 from app.auth import (COOKIE_NAME, PERMISSIONS, seed_roles, hash_password, verify_password, create_user,
                       login, revoke_session, resolve_session, assign_roles, update_role)
 import secrets
 import json
-from app.governance_tasks import KINDS, OPEN_STATUSES, create_work_item, update_work_item, task_assigned, reassign_work_item
+from app.governance_tasks import KINDS, OPEN_STATUSES, create_work_item, update_work_item, task_assigned, reassign_work_item, allowed_work_statuses
 from app.workflows import (edit_asset, assign_assets, assign_finding, create_team,
                            create_decision_maker, record_decision, record_authenticated_decision, update_team, update_decision_maker)
 
@@ -48,9 +50,12 @@ async def lifespan(_):
     yield
 
 
-app = FastAPI(title="Arbitrator", version="0.18.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Arbitrator", version="0.19.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+templates.env.globals["site_css_version"] = sha256(
+    (BASE_DIR / "static" / "site.css").read_bytes()
+).hexdigest()[:12]
 
 
 def required_permission(path: str, method: str) -> str | None:
@@ -205,35 +210,39 @@ def unassigned_query():
     return select(Finding).where(effective_owner_predicate().is_(None))
 
 
-@app.get("/", response_class=HTMLResponse)
-def dashboard(request: Request, session: Session = Depends(get_session)):
-    totals = {
-        "assets": session.scalar(select(func.count()).select_from(Asset)),
-        "assessments": session.scalar(select(func.count()).select_from(Assessment)),
-        "findings": session.scalar(select(func.count()).select_from(Finding)),
-        "observations": session.scalar(select(func.count()).select_from(Observation)),
-        "decisions": session.scalar(select(func.count()).select_from(GovernanceDecision)),
+def governance_counts(session: Session) -> dict:
+    """Counts use the same predicates as the governance register."""
+    return {
         "unassigned": session.scalar(select(func.count()).select_from(unassigned_query().subquery())),
-        "pending": session.scalar(select(func.count()).select_from(Finding).join(Asset).where(
+        "pending": session.scalar(select(func.count()).select_from(Finding).where(
             Finding.workflow_state == "pending_triage", effective_owner_predicate().is_not(None))),
         "decided": session.scalar(select(func.count()).select_from(Finding).where(Finding.workflow_state != "pending_triage")),
         "review_due": session.scalar(select(func.count()).select_from(Finding).where(Finding.id.in_(due_review_query()))),
     }
+
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard(request: Request, session: Session = Depends(get_session)):
+    inventory = logical_assets(session)
+    totals = {
+        "assets": len(inventory),
+        "asset_records": sum(len(group.ids) for group in inventory),
+        "assessments": session.scalar(select(func.count()).select_from(Assessment)),
+        "findings": session.scalar(select(func.count()).select_from(Finding)),
+        "observations": session.scalar(select(func.count()).select_from(Observation)),
+        "decisions": session.scalar(select(func.count()).select_from(GovernanceDecision)),
+        **governance_counts(session),
+    }
     severities = dict(session.execute(select(Finding.severity, func.count(Finding.id)).group_by(Finding.severity)).all())
+    outcomes = dict(session.execute(select(Finding.workflow_state, func.count(Finding.id)).group_by(Finding.workflow_state)).all())
     latest = session.scalars(select(Finding).options(joinedload(Finding.asset), joinedload(Finding.assigned_owner), joinedload(Finding.vulnerability))
                              .order_by(Finding.id.desc()).limit(5)).all()
+    permissions = request.state.permissions
     task_counts = {"mine":0,"overdue":0,"approvals":0}
-    if 'governance.tasks.read' in request.state.permissions:
-        assigned = work_item_scope(session,request.state.current_user,request.state.permissions)
-        task_counts['mine']=session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-            assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES)))
-        task_counts['overdue']=session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-            assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES),
-            GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time())))
-        task_counts['approvals']=session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-            assigned,GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES)))
+    if 'governance.tasks.read' in permissions:
+        task_counts = work_queue_counts(session, request.state.current_user, permissions)
     return page(request, "dashboard.html", totals=totals, severities=severities,
-                latest=latest, task_counts=task_counts,
+                outcomes=outcomes, latest=latest, task_counts=task_counts,
                 today=date.today(), active="dashboard")
 
 
@@ -620,22 +629,34 @@ def apply_scoped_routing(request:Request,scope:str=Form('finding'),pattern:str=F
 @app.get("/assets", response_class=HTMLResponse)
 def assets_page(request: Request, q: str = "", exposure: str = "", owner: str = "", sort: str = "name", direction: str = "asc",
                 page_num: int = 1, page_size: int = 10, session: Session = Depends(get_session)):
-    stmt = select(Asset).options(selectinload(Asset.memberships).joinedload(AssetTeam.team)).order_by(Asset.display_name, Asset.id)
+    all_groups = logical_assets(session)
+    rows = all_groups
     if q.strip():
-        qlike = "%" + q.strip()[:100] + "%"
-        stmt = stmt.where(or_(Asset.display_name.ilike(qlike), Asset.identity_key.ilike(qlike),
-                              Asset.external_ref.ilike(qlike), Asset.service_code.ilike(qlike)))
+        rows = [group for group in rows if group.matches(q.strip()[:100])]
     if exposure in NETWORK_CLASSES:
-        stmt = stmt.where(Asset.exposure == exposure)
+        rows = [group for group in rows if group.exposure == exposure]
     if owner == "unassigned":
-        stmt = stmt.where(~Asset.memberships.any())
+        rows = [group for group in rows if not group.team_ids]
     elif owner.isdecimal():
-        stmt = stmt.where(Asset.memberships.any(AssetTeam.team_id == int(owner)))
-    stmt, sorting = ordered(stmt,sort,direction,{"id":Asset.id,"identifier":func.lower(Asset.identity_key),
-        "name":func.lower(Asset.display_name),"service":func.lower(Asset.service_code),
-        "exposure":Asset.exposure},default_key="name",default_dir="asc",tie=Asset.id)
-    rows, paging = paginate(session, stmt, page_num, page_size)
-    return page(request, "assets.html", assets=rows, paging=paging, sorting=sorting, groups=teams(session),
+        rows = [group for group in rows if int(owner) in group.team_ids]
+    keys = {
+        "id": lambda group: group.primary.id,
+        "identifier": lambda group: group.primary.identity_key.casefold(),
+        "name": lambda group: group.primary.display_name.casefold(),
+        "service": lambda group: ", ".join(group.service_codes).casefold(),
+        "exposure": lambda group: group.exposure,
+    }
+    sort = sort if sort in keys else "name"
+    direction = direction if direction in {"asc", "desc"} else "asc"
+    rows.sort(key=lambda group: group.primary.id, reverse=True)
+    rows.sort(key=keys[sort], reverse=direction == "desc")
+    size = page_size if page_size in PAGE_SIZES else 10
+    pages = max(1, ceil(len(rows) / size))
+    current = min(max(page_num, 1), pages)
+    paging = dict(page=current, pages=pages, total=len(rows), page_size=size)
+    return page(request, "assets.html", assets=rows[(current-1)*size:current*size],
+                paging=paging, sorting=dict(key=sort, direction=direction), groups=teams(session),
+                source_record_count=sum(len(group.ids) for group in rows),
                 selected=dict(q=q, exposure=exposure, owner=owner), link=lambda **kw: page_href(request, **kw),
                 notice=request.query_params.get("notice"), error=request.query_params.get("error"), active="assets")
 
@@ -656,12 +677,20 @@ def asset_detail(asset_id: int, request: Request, page_num: int = 1, page_size: 
     asset = session.scalar(select(Asset).where(Asset.id == asset_id).options(selectinload(Asset.memberships).joinedload(AssetTeam.team)))
     if asset is None:
         raise HTTPException(404, "Asset not found")
-    stmt=select(Finding).where(Finding.asset_id==asset_id).join(Vulnerability).outerjoin(Owner,
-       Owner.id==Finding.assigned_owner_id).options(joinedload(Finding.vulnerability),joinedload(Finding.assigned_owner))
+    logical = next(group for group in logical_assets(session) if asset_id in group.ids)
+    stmt=select(Finding).where(Finding.asset_id.in_(logical.ids)).join(Vulnerability).outerjoin(Owner,
+       Owner.id==Finding.assigned_owner_id).options(joinedload(Finding.vulnerability),joinedload(Finding.assigned_owner),joinedload(Finding.asset))
     stmt,sorting=ordered(stmt,sort,direction,{'id':Finding.id,'finding':func.lower(Vulnerability.title),
          'severity':SEVERITY_RANK,'owner':func.lower(Owner.name),'state':Finding.workflow_state},tie=Finding.id)
     related,paging=paginate(session,stmt,page_num,page_size)
-    return page(request, "asset_detail.html", asset=asset, related=related, paging=paging, sorting=sorting,
+    history = identity_history(session, asset_id)
+    peers = {event.right_asset_id if event.left_asset_id == asset_id else event.left_asset_id
+             for event in history}
+    peer_assets = {peer.id: peer for peer in session.scalars(select(Asset).where(Asset.id.in_(peers)))} if peers else {}
+    return page(request, "asset_detail.html", asset=asset, logical=logical, related=related, paging=paging, sorting=sorting,
+                identity_candidates=identity_candidates(session, asset), identity_history=history,
+                linked_assets=[peer_assets[peer_id] for peer_id in sorted(confirmed_asset_ids(session, asset_id))],
+                identity_peers=peer_assets,
                 link=lambda **kw: page_href(request, **kw), groups=teams(session),
                 error=request.query_params.get("error"), notice=request.query_params.get("notice"), active="assets")
 
@@ -683,6 +712,17 @@ def update_asset(asset_id: int, display_name: str = Form(...), exposure: str = F
     except ValueError as exc:
         return redirect_to(f"/assets/{asset_id}", error=str(exc))
     return redirect_to(f"/assets/{asset_id}", notice="Asset updated")
+
+
+@app.post("/assets/{asset_id}/identity", dependencies=[Depends(require_csrf)])
+def update_asset_identity(asset_id: int, request: Request, peer_id: int = Form(...),
+                          action: str = Form(...), rationale: str = Form(...),
+                          session: Session = Depends(get_session)):
+    try:
+        review_identity(session, asset_id, peer_id, request.state.current_user.id, action, rationale)
+    except ValueError as exc:
+        return redirect_to(f"/assets/{asset_id}", error=str(exc))
+    return redirect_to(f"/assets/{asset_id}", notice="Asset identity review recorded")
 
 
 @app.get("/findings", response_class=HTMLResponse)
@@ -725,6 +765,42 @@ def findings_page(request: Request, severity: str = "", q: str = "", owner: str 
                 notice=request.query_params.get("notice"), error=request.query_params.get("error"))
 
 
+def group_observations(observations: list[Observation]) -> list[dict]:
+    """Group evidence for display, without changing any stored observations."""
+    assessments = {}
+    for observation in observations:
+        batch = observation.batch
+        assessment = batch.assessment
+        group = assessments.setdefault(assessment.id, {
+            "assessment": assessment, "batches": {}, "count": 0,
+        })
+        entry = group["batches"].setdefault(batch.id, {
+            "batch": batch, "observations": [],
+        })
+        entry["observations"].append(observation)
+        group["count"] += 1
+
+    groups = sorted(assessments.values(), key=lambda group: (
+        group["assessment"].started_at, group["assessment"].id,
+    ), reverse=True)
+    for group in groups:
+        group["batches"] = sorted(group["batches"].values(), key=lambda entry: (
+            entry["batch"].imported_at, entry["batch"].id,
+        ), reverse=True)
+        for entry in group["batches"]:
+            # Show the timestamp once for observations in the same displayed
+            # minute; the precise source timestamp remains on each observation.
+            by_minute = {}
+            for observation in entry["observations"]:
+                minute = observation.detected_at.replace(second=0, microsecond=0)
+                by_minute.setdefault(minute, []).append(observation)
+            entry["time_groups"] = [
+                {"minute": minute, "observations": items}
+                for minute, items in sorted(by_minute.items(), reverse=True)
+            ]
+    return groups
+
+
 @app.get("/findings/{finding_id}", response_class=HTMLResponse)
 def finding_detail(finding_id: int, request: Request, session: Session = Depends(get_session)):
     finding = session.scalar(select(Finding).where(Finding.id == finding_id)
@@ -738,6 +814,7 @@ def finding_detail(finding_id: int, request: Request, session: Session = Depends
     decisions = session.scalars(select(GovernanceDecision).where(GovernanceDecision.finding_id == finding_id)
                                 .order_by(GovernanceDecision.id.desc())).all()
     return page(request, "finding_detail.html", finding=finding, observations=observations,
+                evidence_groups=group_observations(observations),
                 correlation_candidates=find_candidates(session,finding_id),
                 decisions=decisions, groups=teams(session), approvers=approvers(session),
                  snow_incident=session.get(ServiceNowIncidentLink,finding_id),
@@ -797,20 +874,14 @@ def governance_queue(request: Request, bucket: str = "all", page_num: int = 1, p
     stmt, sorting = ordered(stmt,sort,direction,{"id":Finding.id,"name":func.lower(Vulnerability.title),
         "severity":SEVERITY_RANK,"owner":func.lower(Owner.name),"state":Finding.workflow_state},tie=Finding.id)
     rows, paging = paginate(session, stmt, page_num, page_size)
-    counts = {
-        "unassigned": session.scalar(select(func.count()).select_from(unassigned_query().subquery())),
-        "pending": session.scalar(select(func.count()).select_from(Finding).join(Asset).where(
-            Finding.workflow_state == "pending_triage", effective_owner_predicate().is_not(None))),
-        "decided": session.scalar(select(func.count()).select_from(Finding).where(Finding.workflow_state != "pending_triage")),
-        "review_due": session.scalar(select(func.count()).select_from(Finding).where(Finding.id.in_(due_review_query()))),
-    }
+    counts = governance_counts(session)
     return page(request, "governance.html", findings=rows, paging=paging, sorting=sorting, counts=counts,
                 bucket=bucket, link=lambda **kw: page_href(request, **kw), today=date.today().isoformat(), active="governance")
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": "0.18.0"}
+    return {"status": "ok", "version": "0.19.0"}
 
 
 @app.get('/login', response_class=HTMLResponse)
@@ -1217,6 +1288,22 @@ def work_item_scope(session: Session,user: UserAccount,permissions:set[str]):
                GovernanceWorkItem.assignee_role_id.in_(role_ids))
 
 
+def work_queue_counts(session: Session, current: UserAccount, permissions: set[str]) -> dict:
+    """Manager counts cover the managed queue; other accounts see assigned tasks."""
+    assigned=work_item_scope(session,current,permissions)
+    assigned_q=select(GovernanceWorkItem.id).where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
+    counts={'mine':session.scalar(select(func.count()).select_from(assigned_q.subquery())),
+        'overdue':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
+           GovernanceWorkItem.status.in_(OPEN_STATUSES),GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time()),
+           *([] if 'governance.tasks.manage' in permissions else [assigned]))),
+        'pending':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
+           GovernanceWorkItem.status.in_(OPEN_STATUSES),*([] if 'governance.tasks.manage' in permissions else [assigned]))),
+        'approvals':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
+           GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES),
+           *([] if 'governance.tasks.manage' in permissions else [assigned])))}
+    return counts
+
+
 @app.get('/work-items',response_class=HTMLResponse)
 def work_items_page(request: Request,bucket: str='mine',sort: str='due', direction: str='asc',
                     page_num: int=1,page_size: int=10,session:Session=Depends(get_session)):
@@ -1226,6 +1313,7 @@ def work_items_page(request: Request,bucket: str='mine',sort: str='due', directi
         joinedload(GovernanceWorkItem.assignee_user),joinedload(GovernanceWorkItem.assignee_role))
     assigned=work_item_scope(session,current,permissions)
     if bucket=='mine': stmt=stmt.where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
+    elif bucket=='created': stmt=stmt.where(GovernanceWorkItem.created_by_id==current.id)
     elif bucket=='overdue': stmt=stmt.where(GovernanceWorkItem.status.in_(OPEN_STATUSES),GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time()))
     elif bucket=='pending': stmt=stmt.where(GovernanceWorkItem.status.in_(OPEN_STATUSES))
     elif bucket=='approvals': stmt=stmt.where(GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES))
@@ -1237,16 +1325,7 @@ def work_items_page(request: Request,bucket: str='mine',sort: str='due', directi
         'status':GovernanceWorkItem.status,'type':GovernanceWorkItem.kind,
         'title':func.lower(GovernanceWorkItem.title)},default_key='due',default_dir='asc',tie=GovernanceWorkItem.id)
     rows,paging=paginate(session,stmt,page_num,page_size)
-    assigned_q=select(GovernanceWorkItem.id).where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
-    counts={'mine':session.scalar(select(func.count()).select_from(assigned_q.subquery())),
-        'overdue':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-           GovernanceWorkItem.status.in_(OPEN_STATUSES),GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time()),
-           *([] if 'governance.tasks.manage' in permissions else [assigned]))),
-        'pending':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-           GovernanceWorkItem.status.in_(OPEN_STATUSES),*([] if 'governance.tasks.manage' in permissions else [assigned]))),
-        'approvals':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-           GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES),
-           *([] if 'governance.tasks.manage' in permissions else [assigned])))}
+    counts=work_queue_counts(session,current,permissions)
     previous_decisions=session.scalars(select(GovernanceDecision).where(
         GovernanceDecision.actor_user_id==current.id).order_by(GovernanceDecision.id.desc()).limit(6)).all()
     return page(request,'work_items.html',items=rows,paging=paging,counts=counts,bucket=bucket,
@@ -1293,10 +1372,11 @@ def work_item_detail(item_id:int,request:Request,session:Session=Depends(get_ses
         selectinload(GovernanceWorkItem.events).joinedload(GovernanceWorkEvent.actor)))
     if not item: raise HTTPException(404,'Work item not found')
     perms=request.state.permissions;user=request.state.current_user
-    if 'governance.tasks.manage' not in perms and not task_assigned(session,item,user.id):
+    if 'governance.tasks.manage' not in perms and item.created_by_id != user.id and not task_assigned(session,item,user.id):
         raise HTTPException(403,'Work item not assigned to you')
     return page(request,'work_item_detail.html',item=item,can_approve='governance.tasks.approve' in perms,
        can_resolve='governance.tasks.resolve' in perms,can_manage='governance.tasks.manage' in perms,
+       allowed_statuses=allowed_work_statuses(session,item,user.id,perms),
        users=session.scalars(select(UserAccount).where(UserAccount.is_active.is_(True)).order_by(UserAccount.name)).all(),
        roles=session.scalars(select(AccessRole).order_by(AccessRole.name)).all(),
        active='work-items',error=request.query_params.get('error'),notice=request.query_params.get('notice'))
@@ -1306,10 +1386,12 @@ def work_item_detail(item_id:int,request:Request,session:Session=Depends(get_ses
 def work_item_action(item_id:int,request:Request,status:str=Form(...),rationale:str=Form(...),
        review_date:str=Form(default=''),session:Session=Depends(get_session)):
     try:
-        update_work_item(session,item_id=item_id,actor_id=request.state.current_user.id,
+        item=update_work_item(session,item_id=item_id,actor_id=request.state.current_user.id,
             permissions=request.state.permissions,status=status,rationale=rationale,review_date=review_date)
     except PermissionError as exc: raise HTTPException(403,str(exc)) from None
     except ValueError as exc: return redirect_to(f'/work-items/{item_id}',error=str(exc))
+    if status == 'approved' and session.get(ServiceNowIncidentLink,item.finding_id):
+        return redirect_to(f'/work-items/{item_id}',notice='Risk acceptance recorded. ServiceNow work notes can be synchronized from the finding.')
     return redirect_to(f'/work-items/{item_id}',notice='Work item updated')
 
 

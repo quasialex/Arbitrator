@@ -84,7 +84,7 @@
   {% endfor %}</div><button class="button primary" type="submit">Assign selected group</button></form>
   {% elif group_query %}<p class="field-hint">No matching groups returned.</p>{% endif %}
   {% else %}<p class="account-subtle">Save a ServiceNow connection to search its assignment groups.</p>{% endif %}
-  <div class="mapping-list">{% for item in mappings %}<div class="mapping-row"><strong>{{item.team.name}}</strong><span>{{item.group_name or 'ServiceNow group'}}{% if item.group_email %} · {{item.group_email}}{% endif %}<small>{{item.group_sys_id}}</small></span></div>
+  <div class="mapping-list">{% for item in mappings %}<div class="mapping-row"><strong>{{item.team.name}}</strong><span>{{item.group_name or 'ServiceNow group'}}{% if item.group_email %} · {{item.group_email}}{% endif %}<small>{{item.group_sys_id}}</small>{% if not item.instance_url or item.instance_url != servicenow_details.instance_url %}<small>Verification required for the configured instance.</small>{% else %}<small>Verified against {{item.instance_url}}</small>{% endif %}</span></div>
   {% else %}<p class="account-subtle">No groups selected.</p>{% endfor %}</div>
 </section>
 {% endif %}

@@ -24,7 +24,7 @@
 <form method="post" action="/imports/tenable" class="upload-form">
 <input type="hidden" name="csrf_token" value="{{request.state.csrf_token}}">
 <label>Destination assessment</label><select name="assessment_id" required>{% for a in assessments %}<option value="{{a.id}}">{{a.engagement.name}} / {{a.name}}</option>{% endfor %}</select>
-<div class="two-col compact"><label>Date field<select name="time_field"><option value="last_seen">Last seen</option><option value="last_found">Last found</option><option value="indexed_at">Indexed at</option></select></label>
+<div class="two-col compact"><label>Date field<select name="time_field"><option value="last_found">Last found (last seen)</option><option value="first_found">First found</option><option value="indexed_at">Indexed at</option></select></label>
 <label>Recent days (when no start date)<input type="number" name="days" min="1" max="365" value="30"></label></div>
 <div class="two-col compact"><label>Start date<input type="date" name="start_date"></label><label>End date<input type="date" name="end_date"></label></div>
 <div class="two-col compact"><label>Asset subnet (CIDR)<input name="cidr_range" placeholder="10.20.0.0/16"></label>

@@ -1,0 +1,2 @@
+Host,Name,Risk,Plugin ID,CVE,Port,Protocol,Plugin Output
+192.0.2.10,Synthetic scanner issue,High,100,CVE-2026-12345,443,tcp,Fictional scanner evidence

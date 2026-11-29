@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 from app.importers import (
     MAX_ROWS, MAX_UPLOAD_BYTES, FindingInput, ImportValidationError,
-    normalize_asset, normalize_severity,
+    normalize_asset, normalize_severity, normalize_cves,
 )
 
 
@@ -122,6 +122,30 @@ def _fallback_assets(item: dict) -> list[tuple[str, dict]]:
     merged_text = merged.get('value', '') if isinstance(merged, dict) else ''
     # Preserve reference implementation fallback order: merged field, description, recommendations,
     # then Android application marker. Explicit assets always take precedence.
+    # Retain annotated services from the structured merged-assets field.
+    if isinstance(merged_text, str):
+        annotated = re.findall(
+            r"(?<![\w.])((?:\d{1,3}\.){3}\d{1,3})\s*(\((?:tcp|udp|icmp|sctp)\s+[0-9;\s]+\))",
+            _text(merged_text), re.I,
+        )
+        if annotated:
+            pairs = []
+            for host, annotation in annotated:
+                try:
+                    ipaddress.ip_address(host)
+                except ValueError:
+                    continue
+                pairs.append((f"{host} {annotation}", {}))
+            # Also preserve unannotated IPs present in the same structured field.
+            for host in re.findall(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])", _text(merged_text)):
+                try:
+                    ipaddress.ip_address(host)
+                except ValueError:
+                    continue
+                if not any(name.split()[0] == host for name, _ in pairs):
+                    pairs.append((host, {}))
+            if pairs:
+                return pairs
     candidates = [merged_text, item.get('description'), item.get('recommendations')]
     ip = re.compile(r'(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])')
     fqdn = re.compile(r'(?<![\w.-])(?:[a-zA-Z0-9][a-zA-Z0-9-]{0,62}\.)+[a-zA-Z]{2,}(?![\w.-])')
@@ -143,6 +167,45 @@ def _fallback_assets(item: dict) -> list[tuple[str, dict]]:
     if 'android' in _text(item.get('description')).lower():
         return [('Android Application', {})]
     return []
+
+
+def _plextrac_services(name: str, port: str, protocol: str, ports: object) -> list[tuple[str, str]]:
+    """Keep all declared services; an explicit URL port describes that endpoint."""
+    if port:
+        return [(port, protocol)]
+    services = []
+
+    def add(raw_port: object, raw_protocol: object) -> None:
+        number = str(raw_port).strip()
+        transport = str(raw_protocol or protocol).strip().lower()
+        if not re.fullmatch(r"[0-9]{1,5}", number) or not 0 <= int(number) <= 65535:
+            raise ImportValidationError("Invalid PlexTrac service port")
+        if transport not in {"", "tcp", "udp", "icmp", "sctp"}:
+            raise ImportValidationError("Invalid PlexTrac service protocol")
+        service = (str(int(number)), transport)
+        if service not in services:
+            services.append(service)
+
+    annotated = re.search(r"\((tcp|udp|icmp|sctp)\s+([0-9;\s]+)\)\s*$", name, re.I)
+    if annotated:
+        for number in annotated.group(2).split(";"):
+            if number.strip():
+                add(number, annotated.group(1))
+
+    if isinstance(ports, dict):
+        entries = [ports] if "number" in ports else list(ports.values())
+    elif isinstance(ports, list):
+        entries = ports
+    else:
+        raise ImportValidationError("Invalid PlexTrac port collection")
+    for entry in entries:
+        if isinstance(entry, (list, tuple)) and len(entry) >= 2:
+            entry = entry[1]
+        if not isinstance(entry, dict) or "number" not in entry:
+            raise ImportValidationError("Invalid PlexTrac port entry")
+        add(entry["number"], entry.get("protocol"))
+
+    return services or [("", protocol)]
 
 
 def parse_plextrac_export(data: bytes) -> list[FindingInput]:
@@ -184,16 +247,8 @@ def parse_plextrac_export(data: bytes) -> list[FindingInput]:
                 if not name.strip():
                     continue
                 host, path, port, protocol = _plain_asset(name)
-                annotated = re.search(r'\((tcp|udp|icmp)\s+([0-9;\s]+)\)\s*$', name, re.I)
-                if annotated and not port:
-                    protocol, port = annotated.group(1).lower(), annotated.group(2).split(';')[0].strip()
                 ports = asset_data.get('ports') or []
-                if ports and not port:
-                    first_port = ports[0]
-                    if isinstance(first_port, (list, tuple)) and len(first_port) > 1:
-                        first_port = first_port[1]
-                    if isinstance(first_port, dict):
-                        port, protocol = str(first_port.get('number', '')), str(first_port.get('protocol', ''))
+                services = _plextrac_services(name, port, protocol, ports)
                 explicit_location = asset_data.get('locationUrl') or asset_data.get('location')
                 if explicit_location and not path:
                     path = str(explicit_location)[:200]
@@ -206,18 +261,20 @@ def parse_plextrac_export(data: bytes) -> list[FindingInput]:
                     'exhibits': item.get('exhibits') or [],
                     'asset_ports': ports,
                     'source_fields': item.get('fields') or {},
+                    'cve': cves,
                 }
                 evidence = asset_data.get('evidence') or item.get('evidence') or ''
-                if len(records) >= MAX_ROWS:
-                    raise ImportValidationError('PlexTrac exceeds 10,000 asset observations')
-                records.append(FindingInput(
-                    asset=host, title=title[:300], severity=severity,
-                    plugin_id=_md5(title), description=_text(item.get('description')),
-                    remediation=_text(item.get('recommendations') or item.get('recommendation')),
-                    evidence=_text(evidence), owner=_text(asset_data.get('assignedTo') or item.get('assignedTo'), 160),
-                    cve=cve[:64], path=path, port=port[:20], protocol=protocol[:20],
-                    detected_at=timestamp, source_metadata=metadata,
-                ))
+                for service_port, transport in services:
+                    if len(records) >= MAX_ROWS:
+                        raise ImportValidationError('PlexTrac exceeds 10,000 asset observations')
+                    records.append(FindingInput(
+                        asset=host, title=title[:300], severity=severity,
+                        plugin_id=_md5(title), description=_text(item.get('description')),
+                        remediation=_text(item.get('recommendations') or item.get('recommendation')),
+                        evidence=_text(evidence), owner=_text(asset_data.get('assignedTo') or item.get('assignedTo'), 160),
+                        cve=normalize_cves(cve), path=path, port=service_port, protocol=transport,
+                        detected_at=timestamp, source_metadata=metadata,
+                    ))
     if not records:
         raise ImportValidationError('No PlexTrac records found')
     return records
@@ -315,11 +372,14 @@ def parse_tenable_export(data: bytes) -> list[FindingInput]:
         if isinstance(ips, list): ips = ips[0] if ips else ''
         if not ips:
             raise ImportValidationError(f'Tenable row {idx}: missing asset identity')
-        severity_raw = plugin.get('risk_factor') or row.get('severity')
+        severity_raw = plugin.get('risk_factor')
+        if severity_raw is None or severity_raw == '':
+            severity_raw = row.get('severity')
         if isinstance(severity_raw, int):
             severity_raw = {'0':'Informational','1':'Low','2':'Medium','3':'High','4':'Critical'}.get(str(severity_raw),str(severity_raw))
         severity = normalize_severity(severity_raw, 'tenable_json')
-        time_values = [_when(row.get(k)) for k in ('first_found','indexed','last_found')]
+        raw_cves = plugin.get('cve') or []
+        time_values = [_when(row.get(k)) for k in ('first_found','indexed','indexed_at','last_found')]
         detected_at = min((t for t in time_values if t is not None), default=None)
         see = plugin.get('see_also') or []
         see_also = ' '.join(str(v) for v in see) if isinstance(see, list) else str(see)
@@ -328,9 +388,11 @@ def parse_tenable_export(data: bytes) -> list[FindingInput]:
             solution = (solution + '\nAdditional info: ' + see_also).strip()[:10000]
         meta = {
             'nessus_id': raw_id, 'exploit_available': plugin.get('exploit_available'),
+            'cve': raw_cves,
             'hostname': asset.get('fqdn') or asset.get('hostname') or asset.get('netbios_name'),
             'asset_uuid': asset.get('uuid'), 'tags': asset.get('tags', []),
             'first_found': row.get('first_found'), 'indexed': row.get('indexed'),
+            'indexed_at': row.get('indexed_at'),
             'last_found': row.get('last_found'), 'see_also': see,
             'plugin_output': row.get('output'), 'source_port': service,
         }
@@ -339,7 +401,7 @@ def parse_tenable_export(data: bytes) -> list[FindingInput]:
             asset=normalize_asset(str(ips)), title=_text(plugin.get('name') or f'Tenable plugin {raw_id}',300),
             severity=severity, plugin_id=_md5(raw_id), description=_text(plugin.get('description')),
             remediation=solution, evidence=_text(row.get('output')),
-            port=port[:20], protocol=protocol[:20], detected_at=detected_at,
+            cve=normalize_cves(raw_cves), port=port[:20], protocol=protocol[:20], detected_at=detected_at,
             source_metadata=meta,
         ))
         if len(output) > MAX_ROWS:
@@ -397,7 +459,8 @@ def parse_nessus_html_report(data: bytes) -> list[FindingInput]:
             plugin_id=pid,severity=severity,description=_text(description),
             remediation=_text(data_fields.get('Solution')),evidence=_text(evidence),
             port=port,protocol=protocol,
-            source_metadata={'nessus_id':pid,'synopsis':data_fields.get('Synopsis'),
+            cve=normalize_cves(data_fields.get('CVE') or data_fields.get('CVE ID')),
+            source_metadata={'cve':data_fields.get('CVE') or data_fields.get('CVE ID'), 'nessus_id':pid,'synopsis':data_fields.get('Synopsis'),
                 'cvss':{k:v for k,v in data_fields.items() if k.startswith('CVSS')},
                 'see_also':data_fields.get('See Also'), 'references':data_fields.get('References'),
                 'plugin_information':data_fields.get('Plugin Information')},

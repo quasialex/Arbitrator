@@ -30,7 +30,20 @@ ALIASES = {
     "port": ("port", "service_port"),
     "protocol": ("protocol", "transport"),
     "path": ("path", "url_path", "endpoint", "location"),
+    # Optional organization-normalized enrichment, not native vendor fields.
+    "component_instance": ("component_instance",),
+    "affected_object": ("affected_object",),
+    "weakness_id": ("weakness_id",),
+    "correlation_scope": ("correlation_scope",),
 }
+
+
+def normalize_cves(raw: object) -> str:
+    """Extract complete CVE identifiers from an explicit source CVE field."""
+    if raw is None:
+        return ""
+    identifiers = re.findall(r"\bCVE-[0-9]{4}-[0-9]{4,}\b", str(raw).upper())
+    return ", ".join(dict.fromkeys(identifiers))
 
 
 def normalize_header(value: str) -> str:
@@ -137,15 +150,24 @@ def parse_csv(data: bytes, source: str = "generic_csv") -> list[FindingInput]:
                 raise ImportValidationError("Title is required")
             if len(title) > 300:
                 raise ImportValidationError("Title exceeds 300 characters")
+            from app.correlation_context import normalize_context
+            context = normalize_context({key: field(key) for key in (
+                "component_instance", "affected_object", "weakness_id", "correlation_scope"
+            )})
+            metadata = (
+                {"csv_columns": {str(k): str(v or "")[:10000] for k, v in row.items()}}
+                if source == "nessus_csv" else ({"cve": row.get(selected["cve"])} if selected["cve"] else {})
+            )
+            if context:
+                metadata["correlation_context"] = context
             records.append(FindingInput(
                 asset=asset, title=title, severity=normalize_severity(field("severity"), source),
                 plugin_id=field("plugin_id")[:120], description=field("description")[:10_000],
                 remediation=field("remediation")[:10_000], owner=field("owner")[:160],
-                evidence=field("evidence")[:10_000], cve=field("cve")[:64],
+                evidence=field("evidence")[:10_000], cve=normalize_cves(field("cve")),
                 port=field("port")[:20], protocol=field("protocol")[:20],
                 path=field("path")[:200],
-                source_metadata={"csv_columns": {str(k): str(v or "")[:10000] for k,v in row.items()}}
-                    if source == "nessus_csv" else {},
+                source_metadata=metadata,
             ))
         except ImportValidationError as exc:
             raise ImportValidationError(f"Row {row_index}: {exc}") from exc
@@ -172,8 +194,13 @@ def finding_fingerprint(source: str, record: FindingInput) -> str:
 
 
 def observation_hash(record: FindingInput) -> str:
-    return digest("\x1f".join((record.asset, record.title, record.severity,
-                              record.plugin_id, record.location, record.evidence)))
+    fields = (record.asset, record.title, record.severity,
+              record.plugin_id, record.location, record.evidence)
+    context = record.source_metadata.get("correlation_context")
+    if context:
+        import json
+        fields += (json.dumps(context, sort_keys=True, ensure_ascii=False),)
+    return digest("\x1f".join(fields))
 
 
 def _json_text(value: object, limit: int = 10_000) -> str:
@@ -196,22 +223,33 @@ def _json_document(data: bytes):
         raise ImportValidationError("Invalid UTF-8 JSON input") from exc
 
 
-def _asset_from_target(target: str) -> tuple[str, str]:
-    """Extract normalized hostname and service path without network operations."""
+def _asset_from_target(target: str) -> tuple[str, str, str, str]:
+    """Extract hostname, path, explicit port and scheme without network access."""
     from urllib.parse import urlsplit
+
     target = target.strip()
-    if "://" in target:
-        try:
-            parsed = urlsplit(target)
-            if not parsed.hostname:
-                raise ValueError("URL lacks host")
-            hostname = normalize_asset(parsed.hostname)
-            port = str(parsed.port) if parsed.port else ""
-            location = (parsed.path or "/") + ("?" + parsed.query if parsed.query else "")
-            return hostname, ((port + "/tcp | " if port else "") + location)[:200]
-        except ValueError as exc:
-            raise ImportValidationError("Invalid target URL") from exc
-    return normalize_asset(target), ""
+    try:
+        return str(ipaddress.ip_address(target)), "", "", ""
+    except ValueError:
+        pass
+
+    try:
+        parsed = urlsplit(target if "://" in target else "//" + target)
+        if not parsed.hostname:
+            raise ValueError("Target lacks hostname")
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError("Target contains credentials")
+        hostname = normalize_asset(parsed.hostname)
+        scheme = parsed.scheme.lower()
+        port = str(parsed.port) if parsed.port is not None else ""
+        if port == "0":
+            raise ValueError("Invalid service port")
+        path = parsed.path or ("/" if scheme in {"http", "https"} else "")
+        if parsed.query:
+            path += "?" + parsed.query
+        return hostname, path[:200], port, scheme
+    except ValueError as exc:
+        raise ImportValidationError("Invalid target URL or service address") from exc
 
 
 def parse_nuclei_jsonl(data: bytes) -> list[FindingInput]:
@@ -240,22 +278,47 @@ def parse_nuclei_jsonl(data: bytes) -> list[FindingInput]:
                 raise ValueError("template-id is required")
             title = str(info.get("name") or template_id).strip()
             target = str(event.get("matched-at") or event.get("host") or event.get("url") or "")
-            asset, path = _asset_from_target(str(event.get("host") or target))
-            if "://" in target:
-                match_asset, match_path = _asset_from_target(target)
-                if match_asset == asset and match_path:
-                    path = match_path
+            asset, path, host_port, host_scheme = _asset_from_target(
+                str(event.get("host") or target)
+            )
+            match_asset, match_path, match_port, match_scheme = _asset_from_target(target)
+            if match_asset != asset:
+                raise ValueError("matched-at hostname differs from host")
+            path = match_path or path
+            scheme = match_scheme or host_scheme or str(event.get("scheme") or "").lower()
+
+            # matched-at is the actual match; the host is a scan target and
+            # may be less specific. Check the port against explicit match data.
+            port = match_port or host_port
+            raw_port = event.get("port")
+            if raw_port is not None and raw_port != "":
+                explicit_port = str(raw_port).strip()
+                if not re.fullmatch(r"[0-9]{1,5}", explicit_port):
+                    raise ValueError("Invalid service port")
+                if not 1 <= int(explicit_port) <= 65535:
+                    raise ValueError("Invalid service port")
+                if port and int(explicit_port) != int(port):
+                    raise ValueError("Conflicting service ports")
+                port = str(int(explicit_port))
+            if not port:
+                port = {"http": "80", "https": "443"}.get(scheme, "")
+
+            scan_type = str(event.get("type") or "").lower()
+            if scan_type in {"http", "ssl", "tcp"} or scheme in {"http", "https", "tcp"}:
+                protocol = "tcp"
+            elif scan_type == "udp" or scheme == "udp":
+                protocol = "udp"
+            else:
+                protocol = ""
             classification = info.get("classification") or {}
             if not isinstance(classification, dict):
                 classification = {}
             cve = classification.get("cve-id") or ""
-            if isinstance(cve, list):
-                cve = ", ".join(str(x) for x in cve)
             evidence = event.get("extracted-results") or event.get("matcher-name") or target
             from app.source_adapters import _when
             event_meta = {k: event.get(k) for k in (
                 'template', 'template-id', 'template-url', 'matcher-name',
-                'extractor-name', 'type', 'ip', 'port', 'timestamp', 'matched-at',
+                'extractor-name', 'type', 'ip', 'port', 'scheme', 'timestamp', 'matched-at',
                 'matcher-status', 'extracted-results', 'host', 'path', 'url')
                 if k in event}
             event_meta['info'] = {k: info.get(k) for k in (
@@ -265,8 +328,9 @@ def parse_nuclei_jsonl(data: bytes) -> list[FindingInput]:
                 severity=normalize_severity(info.get("severity"), "nuclei_jsonl"),
                 plugin_id=template_id[:120], description=_json_text(info.get("description")),
                 remediation=_json_text(info.get("remediation")),
-                evidence=_json_text(evidence), cve=str(cve)[:64],
-                path=path, detected_at=_when(event.get('timestamp')),
+                evidence=_json_text(evidence), cve=normalize_cves(cve),
+                port=port, protocol=protocol, path=path,
+                detected_at=_when(event.get('timestamp')),
                 source_metadata=event_meta,
             ))
         except (ValueError, TypeError, ImportValidationError) as exc:
@@ -324,7 +388,8 @@ def parse_plextrac_json(data: bytes) -> list[FindingInput]:
                 plugin_id=plugin_id[:120], description=_json_text(item.get("description")),
                 remediation=_json_text(item.get("recommendations") or item.get("recommendation")),
                 owner=_json_text(asset_data.get("assignedTo") or asset_data.get("system_owner") or item.get("assignedTo"), 160),
-                evidence=_json_text(evidence), cve=cve[:64], path=location,
+                evidence=_json_text(evidence), cve=normalize_cves(cve), path=location,
+                source_metadata={"cve": cves},
             ))
     if not output:
         raise ImportValidationError("No PlexTrac affected findings found")

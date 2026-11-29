@@ -12,7 +12,8 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.correlation import find_candidates
-from app.models import Base, Finding, Vulnerability
+from app.models import Base, Finding, Vulnerability, UserAccount
+from app.asset_identity import review_identity
 from app.services import create_assessment, import_findings
 
 FIELDS = ('Asset', 'Finding', 'Severity', 'Plugin ID', 'CVE', 'Port', 'Protocol')
@@ -22,8 +23,8 @@ def generate_fixtures(size: int) -> tuple[bytes, bytes, list[dict]]:
     """Produce size records in two import batches plus labeled pairwise truth.
 
     Every tenth comparison: 7 true matching services, 1 CVE match at a
-    different service endpoint (negative), 1 confirmed asset alias that our
-    conservative identity matching misses, 1 unrelated finding (negative).
+    different service endpoint (negative), 1 alternate asset identifier that requires
+    independent identity verification, 1 unrelated finding (negative).
     An alias is not automatically reconciled: source identity is authoritative.
     """
     if size % 20 or not 100 <= size <= 1000:
@@ -56,7 +57,8 @@ def generate_fixtures(size: int) -> tuple[bytes, bytes, list[dict]]:
     return encode(source_a), encode(source_b), cases
 
 
-def evaluate(size: int = 1000, runs: int = 1, output_dir: Path | None = None) -> dict:
+def evaluate(size: int = 1000, runs: int = 1, output_dir: Path | None = None,
+             *, confirm_aliases: bool = False) -> dict:
     a_data, b_data, cases = generate_fixtures(size)
     if output_dir:
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -77,7 +79,21 @@ def evaluate(size: int = 1000, runs: int = 1, output_dir: Path | None = None) ->
             # Exact identifier lookup avoids relying on auto-incremented IDs.
             findings = db.scalars(select(Finding).join(Finding.vulnerability).options(
                 joinedload(Finding.vulnerability))).all()
-            ids = {(f.vulnerability.source, f.vulnerability.external_key): f.id for f in findings}
+            by_key = {(f.vulnerability.source, f.vulnerability.external_key): f for f in findings}
+            ids = {key: finding.id for key, finding in by_key.items()}
+            # Separate assisted scenario: synthetic inventory truth stands in for an
+            # independent analyst verification. Never use CVE matching to assert identity.
+            if confirm_aliases:
+                reviewer = UserAccount(username='benchmark-reviewer', name='Synthetic inventory reviewer',
+                                       email='reviewer@example.test', password_hash='not-used')
+                db.add(reviewer)
+                db.commit()
+                for case in cases:
+                    if case['case'] == 'asset_alias':
+                        left = by_key[('generic_csv', case['baseline_plugin'])]
+                        right = by_key[('nessus_csv', case['candidate_plugin'])]
+                        review_identity(db, left.asset_id, right.asset_id, reviewer.id, 'confirm',
+                                        'Verified by synthetic inventory ground truth for assisted scenario.')
             tp = fp = tn = fn = 0
             start = time.perf_counter()
             for case in cases:
@@ -99,14 +115,16 @@ def evaluate(size: int = 1000, runs: int = 1, output_dir: Path | None = None) ->
     recall = v['tp'] / (v['tp']+v['fn']) if v['tp']+v['fn'] else 0
     result = {'fixture': 'Deterministic synthetic pairwise truth; candidate suggestions, not automatic merges',
               'records': size, 'labeled_pairs': len(cases), 'runs': runs,
+              'identity_scenario': 'analyst-confirmed synthetic aliases' if confirm_aliases else 'unresolved aliases',
               'confusion': {k:v[k] for k in ('tp','fp','fn','tn')},
               'precision': round(precision, 4), 'recall': round(recall, 4),
               'f1': round(2*precision*recall/(precision+recall), 4) if precision+recall else 0,
               'median_import_ms': round(statistics.median(t['import_ms'] for t in trials), 2),
               'median_candidate_eval_ms': round(statistics.median(t['correlation_ms'] for t in trials), 2),
-              'limitations': ('Artificially constructed case ratios; asset aliases intentionally remain unresolved, '
-                              'same-CVE different-service suggestions are not auto-merges. '
-                              'No claim of real-world classification accuracy or service-scale performance.')}
+              'limitations': ('Artificially constructed case ratios and labeled pairwise evaluation; '
+                              'the assisted scenario uses known synthetic identity links, not automated discovery. '
+                              'Identity review time is excluded. No claim of real-world classification accuracy '
+                              'or service-scale performance.')}
     return result
 
 
@@ -116,10 +134,12 @@ def main():
     p.add_argument('--runs', type=int, default=1)
     p.add_argument('--output', type=Path)
     p.add_argument('--dataset-dir', type=Path)
+    p.add_argument('--confirm-aliases', action='store_true',
+                   help='Evaluate separately with synthetic inventory aliases confirmed')
     args = p.parse_args()
     if not 1 <= args.runs <= 5: p.error('runs must be 1..5')
     try:
-        metrics = evaluate(args.records, args.runs, args.dataset_dir)
+        metrics = evaluate(args.records, args.runs, args.dataset_dir, confirm_aliases=args.confirm_aliases)
     except ValueError as exc:
         p.error(str(exc))
     report = json.dumps(metrics, indent=2) + '\n'

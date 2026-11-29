@@ -1,6 +1,6 @@
 {% from '_sort.html' import sortable %}{% extends "base.html" %}{% block breadcrumb %}<a href="/assets">ASSETS</a><span class="breadcrumb-divider">/</span>{{asset.display_name}}{% endblock %}
-{% block content %}<div class="heading"><div><div class="eyebrow">GLOBAL ASSET #{{asset.id}}</div><h1>{{asset.display_name}}</h1><p class="mono">Identifier: {{asset.identity_key}}</p></div></div>{% if error %}<div class="alert error">{{error}}</div>{% endif %}{% if notice %}<div class="alert success">{{notice}}</div>{% endif %}
-<div class="two-col balanced-grid"><section class="panel"><h2>Asset details</h2><form method="post" action="/assets/{{asset.id}}" class="upload-form"><input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+{% block content %}<div class="heading"><div><div class="eyebrow">GLOBAL ASSET #{{logical.primary.id}}</div><h1>{{logical.primary.display_name}}</h1><p class="mono">{{logical.source_identities|join(' · ')}}</p>{% if logical.ids|length > 1 %}<p>{{logical.ids|length}} reconciled source records · Editing source record #{{asset.id}}</p>{% endif %}</div></div>{% if error %}<div class="alert error">{{error}}</div>{% endif %}{% if notice %}<div class="alert success">{{notice}}</div>{% endif %}
+<div class="two-col balanced-grid"><section class="panel"><h2>Asset details</h2>{% if logical.ids|length > 1 %}<p class="field-hint">Edit the selected source record only. Confirmed identifiers from other records appear in the unified identity panel.</p>{% endif %}<form method="post" action="/assets/{{asset.id}}" class="upload-form"><input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
 <label>Display name</label><input name="display_name" maxlength="300" required value="{{asset.display_name}}">
 <label>External CMDB reference</label><input name="external_ref" maxlength="160" value="{{asset.external_ref or ''}}">
 <label>DNS hostname (optional; only if known)</label><input name="hostname" maxlength="300" value="{{asset.hostname or ''}}" placeholder="admin.atlas.example.test">
@@ -8,5 +8,49 @@
 <label>Organizational service code (optional; not inferred from the DNS label)</label><input name="service_code" maxlength="80" value="{{asset.service_code or ''}}" placeholder="ADM001, ORA001"><p class="field-hint">A service code follows your organization's documented naming convention; imported hostnames do not establish one automatically.</p>
 <label>Network exposure — analyst-reviewed</label><select name="exposure">{% for value in ['Internal','External','Review required'] %}<option {% if asset.exposure==value %}selected{% endif %}>{{value}}</option>{% endfor %}</select>
 
-<button class="button primary">Save asset</button></form></section><section class="panel"><h2>Identity and provenance</h2><dl class="details"><dt>Database ID</dt><dd>#{{asset.id}}</dd><dt>Source identity</dt><dd class="mono">{{asset.identity_key}}</dd><dt>External reference</dt><dd>{{asset.external_ref or 'Not set'}}</dd><dt>DNS hostname</dt><dd>{{asset.hostname or 'Not provided'}}</dd><dt>IP address</dt><dd>{{asset.ip_address or 'Not provided'}}</dd><dt>Service code</dt><dd>{{asset.service_code or 'Not set'}}</dd><dt>Exposure</dt><dd>{{asset.exposure}}</dd><dt>Evidence</dt><dd>{{asset.classification_reason}}</dd></dl></section></div>
-<section class="panel data-panel below-register"><div class="panel-top"><div><h2>Vulnerabilities affecting this asset</h2><p>{{paging.total}} tracked finding instances</p></div></div><table><thead><tr><th>{{ sortable('FINDING','finding',sorting,link) }}</th><th>{{ sortable('SEVERITY','severity',sorting,link) }}</th><th>{{ sortable('RESPONSIBLE TEAM','owner',sorting,link) }}</th><th>{{ sortable('GOVERNANCE','state',sorting,link) }}</th></tr></thead><tbody>{% for f in related %}<tr><td><a class="table-primary" href="/findings/{{f.id}}">{{f.vulnerability.title}}</a></td><td><span class="severity sev-{{f.severity|lower}}">{{f.severity}}</span></td><td>{{f.assigned_owner.name if f.assigned_owner else 'Unassigned'}}</td><td>{{f.workflow_state|replace('_',' ')|title}}</td></tr>{% else %}<tr><td colspan="4">No findings.</td></tr>{% endfor %}</tbody></table>{% include '_pager.html' %}</section>{% endblock %}
+<button class="button primary">Save asset</button></form></section><section class="panel"><h2>Identity and provenance</h2>
+{% set dns, ipv4, ipv6 = logical.addresses %}
+<dl class="details identity-summary">
+<dt>Global asset ID</dt><dd>#{{logical.primary.id}}</dd>
+<dt>Source identity</dt><dd class="mono">{{logical.source_identities|join(' · ')}}</dd>
+<dt>DNS hostname</dt><dd>{{dns|join(', ') if dns else 'Not provided'}}</dd>
+<dt>IPv4 address</dt><dd>{{ipv4|join(', ') if ipv4 else 'Not provided'}}</dd>
+<dt>IPv6 address</dt><dd>{{ipv6|join(', ') if ipv6 else 'Not provided'}}</dd>
+<dt>External reference</dt><dd>{{logical.external_refs|join(', ') if logical.external_refs else 'Not set'}}</dd>
+<dt>Service code</dt><dd>{{logical.service_codes|join(', ') if logical.service_codes else 'Not set'}}</dd>
+<dt>Exposure</dt><dd>{{logical.exposure}}</dd>
+<dt>Evidence</dt><dd>{% if logical.ids|length > 1 %}Analyst-confirmed identity links; source-level exposure and evidence are retained separately.{% else %}{{asset.classification_reason}}{% endif %}</dd>
+</dl>
+{% if logical.ids|length > 1 %}
+<h3>Source records ({{logical.ids|length}})</h3>
+{% for member in logical.members %}<div class="history-item"><div class="history-marker"></div><div><a class="text-link" href="/assets/{{member.id}}">#{{member.id}} · {{member.identity_key}}</a>{% if member.id == asset.id %} <small>Selected record</small>{% endif %}<p class="field-hint">{{member.exposure}} · {{member.classification_reason}}</p></div></div>{% endfor %}
+{% endif %}
+</section></div>
+<section class="panel asset-reconciliation" style="margin-bottom:20px">
+  <div class="panel-top"><div><h2>Asset identity reconciliation</h2><p>Shared addresses or scanner UUIDs are review hints, not proof of identity. Confirm only after verifying the same underlying asset. Confirmed links unify the inventory view without merging source records. Review or revoke direct links from the selected source record.</p></div></div>
+  <h3>Possible related assets</h3>
+  {% for candidate in identity_candidates %}
+  <div class="history-item"><div class="history-marker"></div><div>
+    <a class="text-link" href="/assets/{{ candidate.asset.id }}">#{{ candidate.asset.id }} · {{ candidate.asset.display_name }}</a>
+    <p class="paragraph">{{ candidate.reason }}</p>
+    {% if can('assets.write') %}<form class="upload-form" method="post" action="/assets/{{asset.id}}/identity"><input type="hidden" name="csrf_token" value="{{request.state.csrf_token}}"><input type="hidden" name="peer_id" value="{{candidate.asset.id}}"><input type="hidden" name="action" value="confirm"><label>Verification rationale</label><textarea name="rationale" required minlength="10" maxlength="2000" rows="2" placeholder="Explain the evidence confirming this identity."></textarea><button class="button primary">Confirm identity link</button></form>{% endif %}
+  </div></div>
+  {% else %}<p class="field-hint">No unconfirmed address or UUID matches found.</p>{% endfor %}
+  {% if can('assets.write') %}
+  <details><summary>Link another asset by inventory ID</summary>
+  <form method="post" action="/assets/{{asset.id}}/identity" class="upload-form"><input type="hidden" name="csrf_token" value="{{request.state.csrf_token}}"><input type="hidden" name="action" value="confirm"><label>Existing asset ID</label><input name="peer_id" type="number" min="1" required><label>Verification rationale</label><textarea name="rationale" required minlength="10" maxlength="2000" rows="2"></textarea><button class="button primary">Confirm identity link</button></form></details>
+  {% endif %}
+  <h3>Confirmed links</h3>
+  {% for peer in linked_assets %}
+  <div class="history-item"><div class="history-marker"></div><div><a class="text-link" href="/assets/{{peer.id}}">#{{peer.id}} · {{peer.display_name}}</a>
+    {% if can('assets.write') %}<details><summary>Revoke link</summary><form method="post" action="/assets/{{asset.id}}/identity" class="upload-form"><input type="hidden" name="csrf_token" value="{{request.state.csrf_token}}"><input type="hidden" name="peer_id" value="{{peer.id}}"><input type="hidden" name="action" value="revoke"><label>Revocation rationale</label><textarea name="rationale" required minlength="10" maxlength="2000" rows="2"></textarea><button class="button">Revoke identity link</button></form></details>{% endif %}
+  </div></div>
+  {% else %}<p class="field-hint">No confirmed links.</p>{% endfor %}
+  <details><summary>Identity review history ({{identity_history|length}})</summary>
+  {% for event in identity_history %}
+  {% set peer_id = event.right_asset_id if event.left_asset_id == asset.id else event.left_asset_id %}
+  <div class="history-item"><div class="history-marker"></div><div><strong>{{event.action|title}} · <a class="text-link" href="/assets/{{peer_id}}">{{identity_peers[peer_id].display_name}}</a></strong><small>{{event.actor_name}} · {{event.created_at.strftime('%d %b %Y, %H:%M')}} UTC</small><p class="paragraph">{{event.rationale}}</p></div></div>
+  {% else %}<p class="field-hint">No identity reviews recorded.</p>{% endfor %}
+  </details>
+</section>
+<section class="panel data-panel below-register"><div class="panel-top"><div><h2>Vulnerabilities affecting this asset</h2><p>{{paging.total}} tracked finding instances{% if logical.ids|length > 1 %} across {{logical.ids|length}} reconciled source records{% endif %}</p></div></div><table><thead><tr><th>{{ sortable('FINDING','finding',sorting,link) }}</th><th>SOURCE / LOCATION</th><th>{{ sortable('SEVERITY','severity',sorting,link) }}</th><th>{{ sortable('RESPONSIBLE TEAM','owner',sorting,link) }}</th><th>{{ sortable('GOVERNANCE','state',sorting,link) }}</th></tr></thead><tbody>{% for f in related %}<tr><td><a class="table-primary" href="/findings/{{f.id}}">{{f.vulnerability.title}}</a></td><td><a class="text-link" href="/assets/{{f.asset.id}}">{{f.asset.identity_key}}</a><br><small>{{f.vulnerability.source}} · {{f.location or "Location not provided"}}</small></td><td><span class="severity sev-{{f.severity|lower}}">{{f.severity}}</span></td><td>{{f.assigned_owner.name if f.assigned_owner else 'Unassigned'}}</td><td>{{f.workflow_state|replace('_',' ')|title}}</td></tr>{% else %}<tr><td colspan="5">No findings.</td></tr>{% endfor %}</tbody></table>{% include '_pager.html' %}</section>{% endblock %}

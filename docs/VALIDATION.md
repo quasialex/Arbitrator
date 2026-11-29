@@ -8,7 +8,18 @@
 - `scripts.benchmark_correlation` constructs **1,000** synthetic CSV finding instances, divided into two named assessment sources, with **500 labeled paired comparisons**. The synthetic evaluation deliberately includes identical issue/service matches, same-CVE different-service candidates, unresolved asset aliases, and unrelated findings. Timing excludes database initialization.
 - `scripts.verify_sqlite_backup` demonstrates non-destructive SQLite backup and restore validation using the native online backup API and content integrity checks.
 
-## Measured synthetic results (three local runs)
+## Correlation acceptance criterion — 29 November 2026
+
+| Criterion | Recorded result | Assessment |
+|---|---|---|
+| Candidate precision ≥90% | 90% (9 TP / 10 suggested pairs) | Met on enriched synthetic challenge with verified identity links |
+| Candidate recall ≥90% | 90% (9 TP / 10 true pairs) | Met under the same conditions |
+| Independent labeling and generalization | Developer-authored synthetic truth; no independent held-out dataset | Outstanding |
+| Functional regression validation | 277 tests passed locally in 21.44 s | Passed at PR #23 implementation baseline |
+
+The numerical acceptance thresholds are demonstrably met **conditionally**, with Review candidates included and both normalized source enrichment and analyst-confirmed identity links supplied. This is not full satisfaction of the independently labeled accuracy criterion. The unassisted enriched result is 88.89% precision and 80% recall; the original unenriched challenge remains below both thresholds. All results, denominators, checksums, timings and limitations are retained below. Freeze this functional baseline for security hardening and deployment validation; do not reinterpret the thresholds or alter ground truth.
+
+## Historical synthetic baseline (three local runs)
 
 | Measure | Result |
 |---|---:|
@@ -27,6 +38,119 @@ The commands above can reproduce synthetic benchmarks and backup checks. CI uplo
 
 ## Interpretation and limitations
 
-These ratios are **designed fixture properties**, not representative field accuracy. A same-CVE match on distinct ports is intentionally flagged for human review; the metric counts it as a candidate false positive against strict underlying-issue labels. An alternate hostname for the same underlying asset that is not explicitly reconciled becomes a false negative. **The application never auto-merges candidates.** Runtime will vary by host, Python version, storage, and background load. No production claims can be made from repeated runs on a synthetic truth set.
+These ratios are **designed fixture properties**, not representative field accuracy. The historical matcher flagged same-CVE matches on distinct ports for human review; those suggestions were false positives against strict underlying-issue labels. The revised matcher excludes explicit conflicts in ports, transports, paths and nonoverlapping populated CVE lists. Missing location information is not a contradiction and can still support a Review candidate. An alternate hostname for the same underlying asset that is not explicitly reconciled becomes a false negative. **The application never auto-merges candidates.** Runtime will vary by host, Python version, storage, and background load. No production claims can be made from repeated runs on a synthetic truth set.
 
 Before production use, complete independent validation, security review, accessibility testing and recovery exercises.
+
+## Revised candidate matching evaluation
+
+Run both scenarios on the unchanged 1,000-record dataset:
+
+```bash
+python -m scripts.benchmark_correlation --records 1000 --runs 3
+python -m scripts.benchmark_correlation --records 1000 --runs 3 --confirm-aliases
+````
+
+Measured on the developer's local Linux system (Python 3.14.4, 29 November 2026), three runs per revised scenario. These results reproduce the expected fixture counts; they are not independently verified field results:
+
+| Scenario | TP | FP | FN | TN | Precision | Recall |
+|---|---:|---:|---:|---:|---:|---:|
+| Historical matcher | 350 | 50 | 50 | 50 | 87.5% | 87.5% |
+| Revised, unresolved aliases | 350 | 0 | 50 | 100 | 100% | 87.5% |
+| Revised, verified synthetic aliases | 400 | 0 | 0 | 100 | 100% | 100% |
+
+| Timing / F1 | Historical baseline | Revised, unresolved aliases | Revised, verified synthetic aliases |
+|---|---:|---:|---:|
+| Median import time | 2696 ms | 1031.04 ms | 1048.26 ms |
+| Median candidate evaluation | 398 ms | 203.98 ms | 202.86 ms |
+| F1 | 87.5% | 93.33% | 100% |
+
+The project acceptance target is at least 90% precision **and** recall against independently labeled finding matches. Unassisted synthetic precision exceeds the target but recall remains 87.5%. The assisted synthetic scenario exceeds both numerical thresholds conditional on verified identity links. Neither establishes achievement on an independent held-out dataset. Historical timing is provided for context, not as a controlled speedup measurement.
+
+The assisted scenario confirms known synthetic alias pairs through the same audited review service used by the application. It assumes independent identity verification; it is not a measurement of automatic discovery or an estimate of analyst accuracy. Identity verification and review time is excluded from the candidate evaluation timer. Results are limited to the 500 labeled pairs rather than all possible pairs and should not be generalized to production environments. Candidate suggestions do not merge findings or change governance state.
+
+## ServiceNow integration validation
+
+The connector uses mocked HTTP responses to exercise the assignment-group directory, verified mapping selection, incident creation, incident state refresh and work-note synchronization. Group mappings are bound to the instance on which the group was verified; legacy mappings have no verified instance and must be reselected before creating new incidents. The additive SQLite migration retains existing mappings and incident links. An incident closure does not establish technical remediation or alter a governance decision.
+
+Tests cover malformed responses, invalid identifiers, inactive/unverified groups, instance changes, HTTP 401/403/429/503, timeout handling and interruption after an acknowledged note. Successful note acknowledgements are persisted individually, so a subsequent manual sync skips already recorded items.
+
+This is not an exactly-once remote delivery guarantee. A timeout, malformed success response or local commit failure after a remote write can leave an unknown outcome. Operators should verify the remote incident or note before retrying. Concurrent submissions and cross-database correlation-ID collisions are not resolved by this iteration; remote idempotency/reconciliation would require a separate design and live provider verification. No actual ServiceNow instance, permissions, business rules or custom fields have been validated.
+
+## Governance workflow validation
+
+Work-item visibility is separate from decision authority. The creator can track their own requests in the Created by me queue and open their audit history, but cannot change status unless assigned with the appropriate permission or authorized as a manager. The status form and server use the same transition policy. Risk approvers can start their assigned approval without unrelated remediation-processing permission.
+
+The regression scenarios exercise user/role assignments, authenticated approval with a review date and responsible team, rejection without risk acceptance, escalation/remediation-review completion without technical closure, manager reassignment and cancellation, overdue queues, review deadlines, latest-decision supersession and reobservation without loss of governance state. A task approval produces a governance decision; task rejection and ordinary task completion record work events only. Linked ServiceNow notes from task approvals remain available for explicit synchronization from the finding; direct decisions retain their existing automatic sync attempt.
+
+These are local workflow and authorization tests, not evidence of independent production security assurance. Concurrent task approval, organizational separation-of-duties policy, formal technical remediation verification and automatic expiry transitions are not established by this validation.
+
+## Dashboard and metrics consistency
+
+The overview uses the same logical asset grouping as the asset register. Confirmation and revocation can change the logical asset count without altering source-record, finding or observation counts. Severity distributions describe tracked finding instances, not deduplicated cross-source vulnerabilities. Historical decision events and findings with current governance outcomes are distinct metrics; the event count is not linked to a register of finding instances.
+
+The governance outcome distribution counts current workflow states, and the review-due queue uses the latest decision per finding. Remediation requested is a governance state, not proof of remediation. Ownership and review-due counters may overlap with other categories and must not be summed as mutually exclusive totals. Dashboard and work-item queue share the same count functions: assigned-to-me is personal, while manager approval and overdue counters explicitly include all managed items. Non-managers see their assigned items. The tests cover empty data, imports/reobservations, identity confirmation/revocation, decision supersession, severity filters and manager/assignee drill-down consistency. No schema changes or production performance claim.
+
+## Curated correlation challenge (v1)
+
+The original 1,000-record benchmark is retained unchanged for comparability. The additional `sample_data/correlation_challenge.json` freezes 32 fictional finding instances (12 generic CSV references, 20 Nessus CSV candidates), 12 positive pairs and 228 negative pairs. Every cross-source pair is evaluated in the generic-to-Nessus direction using the application's default ten-candidate limit. Issue labels and case notes are authored synthetic investigation outcomes; only the scanner-shaped fields are imported. The fixture SHA-256 is reported for reproducibility. Separate verified synthetic inventory links are supplied only in the assisted scenario; a deliberately unresolved alias remains unresolved in both scenarios.
+
+```bash
+python -m scripts.evaluate_correlation_challenge --runs 3
+python -m scripts.evaluate_correlation_challenge --runs 3 --confirm-aliases
+```
+
+The report separates all suggested candidates (including Review) from High-confidence candidates, reports false-positive and false-negative pair identifiers, median import and evaluation time, and whether both precision and recall reach 90%. CI publishes both reports. The normal CI check validates deterministic behavior, not attainment of the research threshold.
+
+The initial challenge baseline was measured locally on Linux/Python 3.14.4 (29 November 2026, three runs each, fixture SHA-256 `b14f8c3da07a1e593f9b2e77fb82d429e827c6f9b96ed4d8d0236815620cb3b0`). The fixture is unchanged. Cases expose title-only ambiguity, missing transport, differing terminology, service-wide issues observed on different paths, grouped multi-CVE evidence, and identity uncertainty. The choice to label by a fictional remediation unit rather than a scanner record is explicit; the grouped multi-CVE case is an example of a granularity ambiguity requiring adjudication in field data.
+
+This is a developer-authored diagnostic challenge, not independently labeled held-out validation or a representative sample. Its difficulty and class balance cannot be compared directly with the original benchmark. Do not adjust truth labels or case ratios to obtain a passing threshold. No automatic identity discovery or finding merging has been added. Independent analyst labeling of a separate authorized dataset remains necessary to demonstrate the stated acceptance target.
+
+
+### Measured challenge baseline and subsequent refinement
+
+| Initial measured scenario | TP | FP | FN | TN | Precision | Recall | F1 | Median import ms | Median evaluation ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Unassisted | 7 | 2 | 5 | 226 | 77.78% | 58.33% | 66.67% | 56.12 | 10.03 |
+| Verified synthetic links | 8 | 2 | 4 | 226 | 80% | 66.67% | 72.73% | 56.57 | 9.60 |
+
+Both initial high-confidence-only scenarios measured 4 TP, 1 FP, 8 FN, 227 TN (80% precision, 33.33% recall).
+
+Subsequent refinement permits exact normalized title matches with positively overlapping service context and no explicit conflicts (e.g. same port with missing transport), at Review confidence. Multi-CVE evidence remains a candidate but is never High confidence, because grouped scanner records need remediation-unit adjudication. This does not alter the same-asset, single-CVE, exact-service High rule. The fixture hash is asserted by regression tests. The revised results were measured on the same local Linux/Python 3.14.4 environment with three runs per scenario and the identical fixture SHA-256.
+
+| Revised measured scenario | TP | FP | FN | TN | Precision | Recall | F1 | Median import ms | Median evaluation ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Unassisted | 8 | 2 | 4 | 226 | 80% | 66.67% | 72.73% | 41.56 | 7.43 |
+| Verified synthetic links | 9 | 2 | 3 | 226 | 81.82% | 75% | 78.26% | 37.38 | 7.44 |
+
+Both revised High-confidence-only scenarios measured 3 TP, 0 FP, 9 FN and 228 TN (100% precision, 25% recall, 40% F1). This small sample does not establish reliable field precision. Timing differences between runs are descriptive, not evidence of a controlled performance improvement. Neither revised scenario meets both 90% thresholds.
+
+Remaining ambiguity: identical generic titles can describe different issues; semantic equivalence of differently worded titles is not established; shared CVEs in grouped records cannot determine which remediation unit corresponds; different explicit URL paths remain excluded until service-wide scope can be verified; unknown aliases remain unresolved. Do not relax identity or location contradictions merely to meet a metric. The challenge now serves as a development diagnostic, not a held-out test; independent labeling on a separate dataset remains necessary. Neither all-candidate scenario is expected to meet both 90% thresholds.
+
+## Structured correlation evidence (additional experiment)
+
+Optional organization-normalized columns on generic CSV and Nessus CSV imports support `component_instance`, `affected_object`, `weakness_id` (CWE identifier) and `correlation_scope` (`component` or `endpoint`). These are enrichment fields, not claimed to be native Nessus export columns. Component and object identifiers must be stable, case-sensitive identifiers in a common organizational namespace; product names, generic descriptions and CVE overlap alone do not establish instance identity. Missing or invalid values provide no evidence. The original source identity and fingerprints remain unchanged. Context is retained per observation; observation deduplication distinguishes different context values. Only consistent, nonempty context across the latest imported batch is used. A new batch without context does not silently inherit old context.
+
+The matcher excludes explicitly conflicting component/object/weakness identifiers when both sources provide normalized context. A same-location match with explicit common component, affected object, weakness and scope may be suggested at Review confidence even if titles differ. Distinct URL paths can be considered at Review only when both sources explicitly declare the same component instance and component scope, have identical known port and transport, and share one identical CVE. Conflicting CVEs, ports, transports and unverified asset identities remain excluded. No automatic merges, state changes or finding-level identity confirmation are introduced. Context is source-supplied and not independently verified; analysts must assess its correctness.
+
+A separate developer-authored synthetic experiment (`sample_data/correlation_evidence_challenge.json`, 31 records, 228 cross-source pairs, 10 positives) models enriched assessments. The original 1,000-record benchmark and frozen 32-record challenge are unchanged. Compare the same enriched fixture with its optional columns omitted (ablation) versus included, and repeat with/without explicitly verified synthetic asset links. The ground truth, titles, CVEs, locations and pair universe stay the same across all four scenarios.
+
+```bash
+python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --without-context
+python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --without-context --confirm-aliases
+python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3
+python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --confirm-aliases
+```
+
+Measured locally on Linux/Python 3.14.4 on 29 November 2026, three runs per scenario, with the same fixture SHA-256 `77dfeaf9034389536c1d19d2de494c735d42df1b38cca4011cc25307affacade`. The full regression suite passed 277 tests in 21.44 seconds before the documentation-only update.
+
+| Context | Identity scenario | TP | FP | FN | TN | Precision | Recall | F1 | Median import ms | Median evaluation ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Omitted | Unassisted | 5 | 2 | 5 | 216 | 71.43% | 50% | 58.82% | 50.25 | 15.88 |
+| Omitted | Verified links | 6 | 2 | 4 | 216 | 75% | 60% | 66.67% | 48.48 | 15.28 |
+| Included | Unassisted | 8 | 1 | 2 | 217 | 88.89% | 80% | 84.21% | 49.27 | 19.16 |
+| Included | Verified links | 9 | 1 | 1 | 217 | 90% | 90% | 90% | 36.61 | 13.90 |
+
+All four High-confidence-only scenarios measured 2 TP, 0 FP, 8 FN and 218 TN (100% precision, 20% recall, 33.33% F1). The combined scenario meets both numerical thresholds on this specific enriched synthetic fixture when Review candidates are included. Compared with the same fixture without context or identity links, precision increased by 18.57 percentage points and recall by 40 points. The four trials use identical labels and pair universes, but repeated timings on a small local dataset do not establish production performance. The independent validation objective remains unfulfilled.
+
+The intentionally unresolved alias remains a false negative, and two distinct root causes with identical coarse context remain a false-positive candidate. The measured numerical threshold pass in the assisted enriched scenario is conditional on correct supplied context and verified identity. The older challenge's missing evidence cannot be inferred reliably. This experiment is not a representative or independently labeled dataset; it demonstrates a conditional capability and its remaining failure modes, not attainment of the independent validation objective. Enrichment and identity verification effort are excluded from evaluation timing.
