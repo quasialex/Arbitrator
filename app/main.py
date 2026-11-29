@@ -31,7 +31,7 @@ from app.auth import (COOKIE_NAME, PERMISSIONS, seed_roles, hash_password, verif
                       login, revoke_session, resolve_session, assign_roles, update_role)
 import secrets
 import json
-from app.governance_tasks import KINDS, OPEN_STATUSES, create_work_item, update_work_item, task_assigned, reassign_work_item
+from app.governance_tasks import KINDS, OPEN_STATUSES, create_work_item, update_work_item, task_assigned, reassign_work_item, allowed_work_statuses
 from app.workflows import (edit_asset, assign_assets, assign_finding, create_team,
                            create_decision_maker, record_decision, record_authenticated_decision, update_team, update_decision_maker)
 
@@ -1299,6 +1299,7 @@ def work_items_page(request: Request,bucket: str='mine',sort: str='due', directi
         joinedload(GovernanceWorkItem.assignee_user),joinedload(GovernanceWorkItem.assignee_role))
     assigned=work_item_scope(session,current,permissions)
     if bucket=='mine': stmt=stmt.where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
+    elif bucket=='created': stmt=stmt.where(GovernanceWorkItem.created_by_id==current.id)
     elif bucket=='overdue': stmt=stmt.where(GovernanceWorkItem.status.in_(OPEN_STATUSES),GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time()))
     elif bucket=='pending': stmt=stmt.where(GovernanceWorkItem.status.in_(OPEN_STATUSES))
     elif bucket=='approvals': stmt=stmt.where(GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES))
@@ -1366,10 +1367,11 @@ def work_item_detail(item_id:int,request:Request,session:Session=Depends(get_ses
         selectinload(GovernanceWorkItem.events).joinedload(GovernanceWorkEvent.actor)))
     if not item: raise HTTPException(404,'Work item not found')
     perms=request.state.permissions;user=request.state.current_user
-    if 'governance.tasks.manage' not in perms and not task_assigned(session,item,user.id):
+    if 'governance.tasks.manage' not in perms and item.created_by_id != user.id and not task_assigned(session,item,user.id):
         raise HTTPException(403,'Work item not assigned to you')
     return page(request,'work_item_detail.html',item=item,can_approve='governance.tasks.approve' in perms,
        can_resolve='governance.tasks.resolve' in perms,can_manage='governance.tasks.manage' in perms,
+       allowed_statuses=allowed_work_statuses(session,item,user.id,perms),
        users=session.scalars(select(UserAccount).where(UserAccount.is_active.is_(True)).order_by(UserAccount.name)).all(),
        roles=session.scalars(select(AccessRole).order_by(AccessRole.name)).all(),
        active='work-items',error=request.query_params.get('error'),notice=request.query_params.get('notice'))
@@ -1379,10 +1381,12 @@ def work_item_detail(item_id:int,request:Request,session:Session=Depends(get_ses
 def work_item_action(item_id:int,request:Request,status:str=Form(...),rationale:str=Form(...),
        review_date:str=Form(default=''),session:Session=Depends(get_session)):
     try:
-        update_work_item(session,item_id=item_id,actor_id=request.state.current_user.id,
+        item=update_work_item(session,item_id=item_id,actor_id=request.state.current_user.id,
             permissions=request.state.permissions,status=status,rationale=rationale,review_date=review_date)
     except PermissionError as exc: raise HTTPException(403,str(exc)) from None
     except ValueError as exc: return redirect_to(f'/work-items/{item_id}',error=str(exc))
+    if status == 'approved' and session.get(ServiceNowIncidentLink,item.finding_id):
+        return redirect_to(f'/work-items/{item_id}',notice='Risk acceptance recorded. ServiceNow work notes can be synchronized from the finding.')
     return redirect_to(f'/work-items/{item_id}',notice='Work item updated')
 
 
