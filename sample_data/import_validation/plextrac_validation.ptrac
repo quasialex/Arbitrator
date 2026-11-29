@@ -1,0 +1,109 @@
+{
+  "flaws_array": [
+    {
+      "title": "Synthetic outdated TLS configuration",
+      "severity": "High",
+      "createdAt": 1793520000000,
+      "description": "<p>Several services accept an obsolete protocol in this fictional test.</p><p>The scope covers only the documented example services.</p>",
+      "recommendations": "<p>Disable obsolete protocols, confirm supported clients, and retest each service independently.</p>",
+      "common_identifiers": {
+        "CVE": [
+          {
+            "name": "CVE-2026-12345"
+          },
+          {
+            "name": "CVE-2026-12346"
+          }
+        ]
+      },
+      "exhibits": [
+        {
+          "exhibitID": "synthetic-proof.txt",
+          "type": "text/plain"
+        }
+      ],
+      "affected_assets": [
+        [
+          1,
+          {
+            "asset": "192.0.2.10 (tcp 443; 8443)",
+            "evidence": "Fictional protocol negotiation evidence"
+          }
+        ],
+        [
+          2,
+          {
+            "asset": "192.0.2.11",
+            "ports": [
+              [
+                1,
+                {
+                  "number": 443,
+                  "protocol": "tcp"
+                }
+              ],
+              [
+                2,
+                {
+                  "number": 8443,
+                  "protocol": "TCP"
+                }
+              ]
+            ],
+            "evidence": "Second fictional service output"
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Synthetic authorization review",
+      "severity": "Medium",
+      "createdAt": "2026-11-01T09:30:00Z",
+      "description": "<p>A fictional user accesses an object outside the intended role.</p>",
+      "recommendations": "<p>Enforce authorization on every object request.</p><p>Add negative authorization tests and review audit logs.</p>",
+      "affected_assets": [
+        [
+          3,
+          {
+            "asset": "https://api.example.test:443/v1/records",
+            "evidence": "Fictional authorization test result"
+          }
+        ],
+        [
+          4,
+          {
+            "asset": "https://api.example.test:443/v1/orders",
+            "evidence": "Second fictional endpoint result"
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Synthetic service inventory",
+      "severity": "Informational",
+      "createdAt": 1793520000000,
+      "description": "<p>Inventory from fictional assessment.</p>",
+      "fields": {
+        "merged_assets": {
+          "value": "192.0.2.12 (tcp 22; 80)"
+        }
+      },
+      "evidence": "Synthetic inventory observation"
+    },
+    {
+      "title": "Synthetic verbose response",
+      "severity": "Low",
+      "createdAt": 1793520000000,
+      "affected_assets": [
+        [
+          5,
+          {
+            "asset": "web.example.test, api.example.test",
+            "evidence": "Fictional response detail"
+          }
+        ]
+      ],
+      "recommendations": "Disable unnecessary diagnostic details."
+    }
+  ]
+}

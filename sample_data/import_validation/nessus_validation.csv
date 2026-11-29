@@ -1,0 +1,9 @@
+Plugin ID,CVE,CVSS,Risk,Host,Protocol,Port,Name,Synopsis,Description,Solution,Plugin Output
+90001,CVE-2026-12345,7.5,High,192.0.2.10,tcp,443,Synthetic TLS scanner finding,Protocol configuration,Obsolete protocol enabled,Disable obsolete protocols,"Fictional protocol result
+TLS configuration sample"
+90001,CVE-2026-12345,7.5,High,192.0.2.10,tcp,8443,Synthetic TLS scanner finding,Protocol configuration,Obsolete protocol enabled,Disable obsolete protocols,Second fictional service
+90001,CVE-2026-12345,7.5,High,192.0.2.11,tcp,443,Synthetic TLS scanner finding,Protocol configuration,Obsolete protocol enabled,Disable obsolete protocols,Third fictional service
+90002,,0.0,None,192.0.2.12,tcp,22,Synthetic SSH inventory,Inventory,Service banner observed,No remediation required,Fictional banner
+90003,,3.1,Low,192.0.2.12,udp,53,Synthetic DNS inventory,Configuration,Review DNS configuration,Review access policies,Fictional DNS output
+90004,,5.0,Medium,192.0.2.13,tcp,80,Synthetic HTTP configuration,Configuration,Review web settings,Review web settings,Fictional web output
+90005,CVE-2026-12347,9.8,Critical,192.0.2.14,tcp,443,Synthetic critical issue,Configuration,Fictional issue,Apply fictional remediation,Example only

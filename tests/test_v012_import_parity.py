@@ -30,12 +30,13 @@ def test_plextrac_bulletproof_pairs_ports_url_date_and_plugin_key():
           [2, {'asset':'192.0.2.20 (tcp 8080; 80)'}]
         ]}]}
     result=parse_source(json.dumps(flaw).encode(), 'plextrac_json')
-    assert len(result)==2
+    assert len(result)==3
     assert all(row.plugin_id==hashlib.md5(b'Access control test').hexdigest() for row in result)
     assert result[0].asset=='api.example.test'
     assert result[0].location=='443/tcp | /v2/admin'
     assert result[1].asset=='192.0.2.20'
     assert result[1].port=='8080'
+    assert result[2].asset=='192.0.2.20' and result[2].location=='80/tcp'
     assert result[0].description=='Access control issue'
     assert result[0].detected_at==datetime(2025,1,1)
     assert result[0].source_metadata['exhibits'][0]['exhibitID']=='proof.png'
@@ -46,6 +47,7 @@ def test_plextrac_fallback_merged_assets():
                          'fields':{'merged_assets':{'value':'192.0.2.19 (tcp 443)'}}}]}
     result=parse_source(json.dumps(raw).encode(),'plextrac_json')
     assert len(result)==1 and result[0].asset=='192.0.2.19'
+    assert result[0].location=='443/tcp'
 
 
 def test_sec1_positional_csv_full_severity():
