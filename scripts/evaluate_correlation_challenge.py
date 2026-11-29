@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.asset_identity import review_identity
 from app.correlation import find_candidates
+from app.correlation_context import FIELDS as CONTEXT_FIELDS
 from app.models import Asset, Base, Finding, UserAccount
 from app.services import create_assessment, import_findings
 
@@ -23,13 +24,17 @@ SOURCES = ("generic_csv", "nessus_csv")
 FIELDS = ("id", "source", "asset", "title", "cve", "port", "protocol", "path", "issue")
 
 
-def _csv(rows):
+def _csv(rows, *, include_context=False):
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow(("Asset", "Finding", "Severity", "Plugin ID", "CVE", "Port", "Protocol", "Path"))
+    header = ("Asset", "Finding", "Severity", "Plugin ID", "CVE", "Port", "Protocol", "Path")
+    writer.writerow(header + CONTEXT_FIELDS if include_context else header)
     for row in rows:
-        writer.writerow([row["asset"], row["title"], "High", row["id"],
-                         row["cve"], row["port"], row["protocol"], row["path"]])
+        fields = [row["asset"], row["title"], "High", row["id"],
+                  row["cve"], row["port"], row["protocol"], row["path"]]
+        if include_context:
+            fields.extend(row[key] for key in CONTEXT_FIELDS)
+        writer.writerow(fields)
     return output.getvalue().encode("utf-8")
 
 
@@ -45,14 +50,16 @@ def _metrics(tp, fp, fn, tn):
     }
 
 
-def evaluate(fixture: Path = DEFAULT_FIXTURE, runs: int = 1, *, confirm_aliases: bool = False):
+def evaluate(fixture: Path = DEFAULT_FIXTURE, runs: int = 1, *, confirm_aliases: bool = False, without_context: bool = False):
     if not 1 <= runs <= 5:
         raise ValueError("runs must be 1..5")
     raw = fixture.read_bytes()
     data = json.loads(raw)
-    if tuple(data["fields"]) != FIELDS or data["version"] != 1:
+    expected_fields = {1: FIELDS, 2: FIELDS + CONTEXT_FIELDS}.get(data["version"])
+    if expected_fields is None or tuple(data["fields"]) != expected_fields:
         raise ValueError("Unsupported challenge fixture")
-    rows = [dict(zip(FIELDS, row, strict=True)) for row in data["rows"]]
+    include_context = data["version"] == 2 and not without_context
+    rows = [dict(zip(expected_fields, row, strict=True)) for row in data["rows"]]
     if len({row["id"] for row in rows}) != len(rows):
         raise ValueError("Duplicate challenge identifiers")
     if any(not row["issue"] or row["source"] not in SOURCES for row in rows):
@@ -72,7 +79,7 @@ def evaluate(fixture: Path = DEFAULT_FIXTURE, runs: int = 1, *, confirm_aliases:
                 assessment = create_assessment(db, "Synthetic challenge", "Cross-source evaluation")
                 start = time.perf_counter()
                 for source, source_rows in zip(SOURCES, (left, right)):
-                    import_findings(db, _csv(source_rows), f"{source}.csv", source, assessment.id)
+                    import_findings(db, _csv(source_rows, include_context=include_context), f"{source}.csv", source, assessment.id)
                 imports.append((time.perf_counter() - start) * 1000)
                 findings = db.scalars(select(Finding).options(joinedload(Finding.vulnerability))).all()
                 lookup = {(f.vulnerability.source, f.vulnerability.external_key): f for f in findings}
@@ -118,6 +125,7 @@ def evaluate(fixture: Path = DEFAULT_FIXTURE, runs: int = 1, *, confirm_aliases:
         "fixture_version": data["version"],
         "fixture_sha256": hashlib.sha256(raw).hexdigest(),
         "identity_scenario": "verified synthetic links" if confirm_aliases else "unassisted",
+        "structured_context": "included" if include_context else "not supplied",
         "records": len(rows),
         "reference_findings": len(left),
         "candidate_findings": len(right),
@@ -139,9 +147,11 @@ def main():
     parser.add_argument("--fixture", type=Path, default=DEFAULT_FIXTURE)
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--confirm-aliases", action="store_true")
+    parser.add_argument("--without-context", action="store_true", help="Omit enrichment fields without altering labels")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    report = json.dumps(evaluate(args.fixture, args.runs, confirm_aliases=args.confirm_aliases), indent=2) + "\n"
+    report = json.dumps(evaluate(args.fixture, args.runs, confirm_aliases=args.confirm_aliases,
+                                 without_context=args.without_context), indent=2) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(report)
