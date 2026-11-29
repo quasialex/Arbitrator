@@ -50,7 +50,7 @@ async def lifespan(_):
     yield
 
 
-app = FastAPI(title="Arbitrator", version="0.18.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Arbitrator", version="0.19.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 templates.env.globals["site_css_version"] = sha256(
@@ -881,7 +881,7 @@ def governance_queue(request: Request, bucket: str = "all", page_num: int = 1, p
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": "0.18.0"}
+    return {"status": "ok", "version": "0.19.0"}
 
 
 @app.get('/login', response_class=HTMLResponse)
