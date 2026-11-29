@@ -131,13 +131,15 @@ python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlati
 python -m scripts.evaluate_correlation_challenge --fixture sample_data/correlation_evidence_challenge.json --runs 3 --confirm-aliases
 ```
 
-Pre-execution expectations (not measured):
+Measured locally on Linux/Python 3.14.4 on 29 November 2026, three runs per scenario, with the same fixture SHA-256 `77dfeaf9034389536c1d19d2de494c735d42df1b38cca4011cc25307affacade`. The full regression suite passed 277 tests in 21.44 seconds before the documentation-only update.
 
-| Context | Identity scenario | TP | FP | FN | TN |
-|---|---|---:|---:|---:|---:|
-| Omitted | Unassisted | 5 | 2 | 5 | 216 |
-| Omitted | Verified links | 6 | 2 | 4 | 216 |
-| Included | Unassisted | 8 | 1 | 2 | 217 |
-| Included | Verified links | 9 | 1 | 1 | 217 |
+| Context | Identity scenario | TP | FP | FN | TN | Precision | Recall | F1 | Median import ms | Median evaluation ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Omitted | Unassisted | 5 | 2 | 5 | 216 | 71.43% | 50% | 58.82% | 50.25 | 15.88 |
+| Omitted | Verified links | 6 | 2 | 4 | 216 | 75% | 60% | 66.67% | 48.48 | 15.28 |
+| Included | Unassisted | 8 | 1 | 2 | 217 | 88.89% | 80% | 84.21% | 49.27 | 19.16 |
+| Included | Verified links | 9 | 1 | 1 | 217 | 90% | 90% | 90% | 36.61 | 13.90 |
 
-The intentionally unresolved alias remains a false negative, and two distinct root causes with identical coarse context remain a false-positive candidate. Even a numerical threshold pass in the assisted enriched scenario would be conditional on correct supplied context and verified identity. The older challenge's missing evidence cannot be inferred reliably. This experiment is not a representative or independently labeled dataset; it demonstrates a conditional capability and its remaining failure modes, not attainment of the independent validation objective. Enrichment and identity verification effort are excluded from evaluation timing.
+All four High-confidence-only scenarios measured 2 TP, 0 FP, 8 FN and 218 TN (100% precision, 20% recall, 33.33% F1). The combined scenario meets both numerical thresholds on this specific enriched synthetic fixture when Review candidates are included. Compared with the same fixture without context or identity links, precision increased by 18.57 percentage points and recall by 40 points. The four trials use identical labels and pair universes, but repeated timings on a small local dataset do not establish production performance. The independent validation objective remains unfulfilled.
+
+The intentionally unresolved alias remains a false negative, and two distinct root causes with identical coarse context remain a false-positive candidate. The measured numerical threshold pass in the assisted enriched scenario is conditional on correct supplied context and verified identity. The older challenge's missing evidence cannot be inferred reliably. This experiment is not a representative or independently labeled dataset; it demonstrates a conditional capability and its remaining failure modes, not attainment of the independent validation objective. Enrichment and identity verification effort are excluded from evaluation timing.
