@@ -1,0 +1,384 @@
+{
+  "version": 1,
+  "description": "Curated synthetic challenge set; issue labels encode fictional investigation outcomes, not inferred from matching rules. Same issue means the same underlying remediation unit on the same asset, including service-wide issues when explicitly stated. Not independently labeled or representative.",
+  "fields": [
+    "id",
+    "source",
+    "asset",
+    "title",
+    "cve",
+    "port",
+    "protocol",
+    "path",
+    "issue"
+  ],
+  "rows": [
+    [
+      "a01",
+      "generic_csv",
+      "web.example.test",
+      "TLS library vulnerable",
+      "CVE-2026-41001",
+      "443",
+      "tcp",
+      "",
+      "tls443"
+    ],
+    [
+      "b01",
+      "nessus_csv",
+      "web.example.test",
+      "Outdated TLS component",
+      "CVE-2026-41001",
+      "443",
+      "tcp",
+      "",
+      "tls443"
+    ],
+    [
+      "b02",
+      "nessus_csv",
+      "web.example.test",
+      "TLS library vulnerable",
+      "CVE-2026-41001",
+      "8443",
+      "tcp",
+      "",
+      "tls8443"
+    ],
+    [
+      "b03",
+      "nessus_csv",
+      "web.example.test",
+      "TLS library vulnerable",
+      "CVE-2026-41002",
+      "443",
+      "tcp",
+      "",
+      "other_tls"
+    ],
+    [
+      "a02",
+      "generic_csv",
+      "api.example.test",
+      "Missing authorization check",
+      "",
+      "443",
+      "tcp",
+      "/admin",
+      "auth_admin"
+    ],
+    [
+      "b04",
+      "nessus_csv",
+      "api.example.test",
+      "Missing authorization check",
+      "",
+      "443",
+      "tcp",
+      "/admin",
+      "auth_admin"
+    ],
+    [
+      "b05",
+      "nessus_csv",
+      "api.example.test",
+      "Missing authorization check",
+      "",
+      "443",
+      "tcp",
+      "/users",
+      "auth_users"
+    ],
+    [
+      "a03",
+      "generic_csv",
+      "mail.example.test",
+      "Weak TLS protocol configuration",
+      "",
+      "25",
+      "tcp",
+      "",
+      "mail_tls"
+    ],
+    [
+      "b06",
+      "nessus_csv",
+      "mail.example.test",
+      "Weak TLS protocol configuration",
+      "",
+      "25",
+      "",
+      "",
+      "mail_tls"
+    ],
+    [
+      "a04",
+      "generic_csv",
+      "db.example.test",
+      "Database component vulnerability",
+      "CVE-2026-41003",
+      "5432",
+      "tcp",
+      "",
+      "db_component"
+    ],
+    [
+      "b07",
+      "nessus_csv",
+      "db.example.test",
+      "Database security update",
+      "CVE-2026-41003; CVE-2026-41004",
+      "",
+      "",
+      "",
+      "db_component"
+    ],
+    [
+      "a05",
+      "generic_csv",
+      "alias.example.test",
+      "Remote service vulnerability",
+      "CVE-2026-41005",
+      "443",
+      "tcp",
+      "",
+      "alias_service"
+    ],
+    [
+      "b08",
+      "nessus_csv",
+      "192.0.2.50",
+      "Remote service vulnerability",
+      "CVE-2026-41005",
+      "443",
+      "tcp",
+      "",
+      "alias_service"
+    ],
+    [
+      "b09",
+      "nessus_csv",
+      "192.0.2.51",
+      "Remote service vulnerability",
+      "CVE-2026-41005",
+      "443",
+      "tcp",
+      "",
+      "other_backend"
+    ],
+    [
+      "a06",
+      "generic_csv",
+      "dns.example.test",
+      "DNS implementation vulnerability",
+      "CVE-2026-41006",
+      "53",
+      "udp",
+      "",
+      "dns_udp"
+    ],
+    [
+      "b10",
+      "nessus_csv",
+      "dns.example.test",
+      "DNS implementation vulnerability",
+      "CVE-2026-41006",
+      "53",
+      "udp",
+      "",
+      "dns_udp"
+    ],
+    [
+      "b11",
+      "nessus_csv",
+      "dns.example.test",
+      "DNS implementation vulnerability",
+      "CVE-2026-41006",
+      "53",
+      "tcp",
+      "",
+      "dns_tcp"
+    ],
+    [
+      "a07",
+      "generic_csv",
+      "portal.example.test",
+      "Sensitive information disclosure",
+      "",
+      "443",
+      "tcp",
+      "/status",
+      "status_secret"
+    ],
+    [
+      "b12",
+      "nessus_csv",
+      "portal.example.test",
+      "Status endpoint exposes credentials",
+      "",
+      "443",
+      "tcp",
+      "/status",
+      "status_secret"
+    ],
+    [
+      "b13",
+      "nessus_csv",
+      "portal.example.test",
+      "Sensitive information disclosure",
+      "",
+      "443",
+      "tcp",
+      "/status",
+      "status_version"
+    ],
+    [
+      "a08",
+      "generic_csv",
+      "app.example.test",
+      "Framework vulnerability",
+      "CVE-2026-41007",
+      "443",
+      "tcp",
+      "/",
+      "framework"
+    ],
+    [
+      "b14",
+      "nessus_csv",
+      "app.example.test",
+      "Framework vulnerability",
+      "CVE-2026-41007",
+      "443",
+      "tcp",
+      "/health",
+      "framework"
+    ],
+    [
+      "a09",
+      "generic_csv",
+      "multi.example.test",
+      "Component security updates",
+      "CVE-2026-41008, CVE-2026-41009",
+      "443",
+      "tcp",
+      "",
+      "component_a"
+    ],
+    [
+      "b15",
+      "nessus_csv",
+      "multi.example.test",
+      "Component A security update",
+      "CVE-2026-41008",
+      "443",
+      "tcp",
+      "",
+      "component_a"
+    ],
+    [
+      "b16",
+      "nessus_csv",
+      "multi.example.test",
+      "Component B security update",
+      "CVE-2026-41009",
+      "443",
+      "tcp",
+      "",
+      "component_b"
+    ],
+    [
+      "a10",
+      "generic_csv",
+      "host.example.test",
+      "Unencrypted administrative protocol",
+      "",
+      "23",
+      "tcp",
+      "",
+      "telnet"
+    ],
+    [
+      "b17",
+      "nessus_csv",
+      "host.example.test",
+      "  UNENCRYPTED administrative protocol  ",
+      "",
+      "23",
+      "tcp",
+      "",
+      "telnet"
+    ],
+    [
+      "a11",
+      "generic_csv",
+      "unresolved.example.test",
+      "Management service issue",
+      "CVE-2026-41010",
+      "443",
+      "tcp",
+      "",
+      "unresolved"
+    ],
+    [
+      "b18",
+      "nessus_csv",
+      "192.0.2.60",
+      "Management service issue",
+      "CVE-2026-41010",
+      "443",
+      "tcp",
+      "",
+      "unresolved"
+    ],
+    [
+      "a12",
+      "generic_csv",
+      "path.example.test",
+      "Application access control",
+      "CVE-2026-41011",
+      "443",
+      "tcp",
+      "/Admin",
+      "case_admin"
+    ],
+    [
+      "b19",
+      "nessus_csv",
+      "path.example.test",
+      "Application access control",
+      "CVE-2026-41011",
+      "443",
+      "tcp",
+      "/admin",
+      "case_lower"
+    ],
+    [
+      "b20",
+      "nessus_csv",
+      "path.example.test",
+      "Application access control",
+      "CVE-2026-41011",
+      "443",
+      "tcp",
+      "/Admin",
+      "case_admin"
+    ]
+  ],
+  "verified_identity_links": [
+    [
+      "alias.example.test",
+      "192.0.2.50"
+    ]
+  ],
+  "case_notes": {
+    "a03": "Same mail service, peer missing protocol.",
+    "a05": "Independent synthetic inventory verifies one alias; second backend is distinct.",
+    "a07": "Two distinct disclosures on the same endpoint; differently worded titles refer to the same credentials leak, identical titles refer to different content.",
+    "a08": "One framework patch covers both endpoints; distinct paths are not distinct remediation units here.",
+    "a09": "Grouped scanner report covers multiple CVEs but the reference remediation unit is component A; component B is distinct.",
+    "a11": "True identity equivalence is known only to the fixture author; no verification is available to the analyst.",
+    "a12": "Case-sensitive paths are distinct endpoints."
+  }
+}
