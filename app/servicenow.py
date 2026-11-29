@@ -115,9 +115,11 @@ def sync_finding_notes(session:Session,finding_id:int,user_id:int,client=None,on
                 note=(f"Arbitrator governance decision #{rec.id}: {rec.action} by {rec.decided_by} "
                       f"on {rec.created_at.isoformat()} UTC.\n"
                       f"Rationale: {rec.rationale}\nReview: {rec.review_date or 'N/A'}")[:4000]
-            servicenow_request(session,credential_user_id or user_id,'PATCH',
+            result=servicenow_request(session,credential_user_id or user_id,'PATCH',
                  f'/api/now/table/incident/{_ident(link.sys_id)}',
                  {'work_notes':note},client=client)
+            if result.get('sys_id') is not None and _ident(result['sys_id']) != link.sys_id:
+                raise ConnectorError('ServiceNow returned a different incident identifier')
             session.add(ServiceNowSyncRecord(finding_id=finding_id,item_type=category,
                 item_id=rec.id,actor_user_id=user_id))
             session.commit()
@@ -192,6 +194,8 @@ def select_group(session:Session,user_id:int,team_id:int,sys_id:str,client=None)
         configure_group(session,team_id,ident,name,email if isinstance(email,str) else '',instance_url=cfg['instance_url'])
     except httpx.HTTPStatusError as exc:
         raise ConnectorError(f'ServiceNow group lookup rejected (HTTP {exc.response.status_code})') from None
+    except ConnectorError:
+        raise
     except (httpx.HTTPError,ValueError):
         raise ConnectorError('ServiceNow group lookup failed') from None
     finally:
