@@ -196,3 +196,44 @@ def test_reconciliation_forms_have_scoped_vertical_resize_and_bounded_grid():
     css = (root / "app/static/site.css").read_text()
     assert ".asset-reconciliation .upload-form {min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr);}" in css
     assert ".asset-reconciliation .upload-form textarea {width:100%;max-width:100%;box-sizing:border-box;resize:vertical;}" in css
+
+def test_import_classifies_private_address_ranges_and_special_use(db_session):
+    data = b"asset,title,severity\n10.0.0.1,Example,High\n172.16.0.1,Example,High\n192.168.0.1,Example,High\nfd00::1,Example,High\n192.0.2.13,Example,High\n2001:db8::1,Example,High\n"
+    import_findings(db_session, data, "address-spaces.csv", "generic_csv")
+    exposures = {asset.identity_key: asset.exposure for asset in db_session.scalars(select(Asset))}
+    assert exposures == {
+        "10.0.0.1": "Internal", "172.16.0.1": "Internal", "192.168.0.1": "Internal",
+        "fd00::1": "Internal", "192.0.2.13": "Review required", "2001:db8::1": "Review required",
+    }
+
+
+def test_logical_exposure_uses_private_ip_evidence_but_preserves_conflicts(db_session):
+    from app.asset_identity import logical_assets
+    import_findings(db_session, b"asset,title,severity\ninternal.example.test,Example,High\n"
+                    b"10.0.0.1,Example,High\n192.0.2.13,Example,High\n8.8.8.8,Example,High\n",
+                    "addresses.csv", "generic_csv")
+    assets = {a.identity_key: a for a in db_session.scalars(select(Asset))}
+    host, private = assets["internal.example.test"], assets["10.0.0.1"]
+    actor = UserAccount(username="exposure-reviewer", name="Reviewer",
+                        email="exposure@example.test", password_hash="not-used")
+    db_session.add(actor)
+    db_session.commit()
+
+    def exposure():
+        return next(group.exposure for group in logical_assets(db_session) if host.id in group.ids)
+
+    assert exposure() == "Review required"
+    review_identity(db_session, host.id, private.id, actor.id, "confirm", "Verified same synthetic asset.")
+    assert exposure() == "Internal"
+    assert host.exposure == "Review required"
+    for peer in (assets["192.0.2.13"], assets["8.8.8.8"]):
+        review_identity(db_session, host.id, peer.id, actor.id, "confirm", "Test contradictory or special-use evidence.")
+        assert exposure() == "Review required"
+        review_identity(db_session, host.id, peer.id, actor.id, "revoke", "Remove test identity relationship.")
+        assert exposure() == "Internal"
+    host.classification_source = "manual"
+    host.classification_reason = "Explicitly classified by analyst"
+    db_session.commit()
+    assert exposure() == "Review required"
+    review_identity(db_session, host.id, private.id, actor.id, "revoke", "Revoke synthetic identity relationship.")
+    assert exposure() == "Review required"
