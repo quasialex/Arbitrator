@@ -406,7 +406,7 @@ body>main.content>p:first-of-type{text-align:center}
 /* Center the new-work-item heading and form together without widening the dialog. */
 .work-item-new-editor {max-width:660px;margin-inline:auto;}
 
-/* Finding evidence: keep source context and grouped observations together. */
+/* Finding evidence: compact, responsive assessment and observation groups. */
 .two-col.balanced-grid.finding-evidence-layout { align-items:start; }
 .two-col.balanced-grid.finding-evidence-layout > .panel { height:auto; align-self:start; }
 .finding-evidence-panel .panel-top { min-height:0; margin-bottom:14px; }
@@ -414,11 +414,19 @@ body>main.content>p:first-of-type{text-align:center}
 .evidence-assessment:last-child { margin-bottom:0; }
 .evidence-assessment > summary { cursor:pointer; padding:12px; overflow-wrap:anywhere; }
 .evidence-assessment > summary:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
-.evidence-assessment > summary > span { display:inline-block; max-width:calc(100% - 22px); vertical-align:top; }
-.evidence-assessment small, .evidence-batch-header small { display:block; color:var(--muted); font-size:11px; margin-top:3px; }
-.evidence-latest { display:block; font-size:11px; color:var(--blue); font-weight:600; }
+.evidence-summary { display:inline-block; max-width:calc(100% - 22px); vertical-align:top; }
+.evidence-assessment-title { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:13px; }
+.evidence-summary small,.evidence-batch-header small { display:block; color:var(--muted); font-size:11px; margin-top:4px; line-height:1.5; }
+.evidence-latest { display:inline-block; border:1px solid var(--border); border-radius:4px; padding:1px 6px; font-size:10px; color:var(--blue); font-weight:650; }
 .evidence-assessment-body { border-top:1px solid var(--border); padding:12px; }
-.evidence-batch { margin-top:14px; padding-top:12px; border-top:1px solid var(--border); min-width:0; }
-.evidence-batch-header { overflow-wrap:anywhere; }
-.evidence-observation { margin-top:10px; min-width:0; }
-.evidence-observation .evidence { background:var(--bg); color:var(--ink); margin:4px 0 0; max-width:100%; }
+.evidence-assessment-link { display:inline-block; margin-bottom:10px; }
+.evidence-batch { min-width:0; }
+.evidence-batch + .evidence-batch { margin-top:14px; padding-top:14px; border-top:1px solid var(--border); }
+.evidence-batch-header { overflow-wrap:anywhere; font-size:12px; }
+.evidence-batch-header strong { display:block; }
+.evidence-time-group { margin-top:12px; }
+.evidence-time { color:var(--muted); font-size:11px; margin-bottom:6px; }
+.evidence-items { display:flex; flex-wrap:wrap; gap:6px; }
+.evidence-observation { flex:1 1 calc(50% - 3px); min-width:min(100%, 175px); max-width:100%; }
+.evidence-observation.evidence-wide { flex-basis:100%; }
+.evidence-observation .evidence { background:var(--bg); color:var(--ink); margin:0; padding:8px 10px; max-width:100%; font-size:12px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
