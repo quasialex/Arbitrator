@@ -1,4 +1,5 @@
 """Finding evidence is grouped for presentation, not deduplicated in storage."""
+from datetime import datetime
 from bs4 import BeautifulSoup
 from sqlalchemy import select, func
 
@@ -84,3 +85,39 @@ def test_finding_without_observations_displays_empty_evidence(web):
     panel = page.select_one(".finding-evidence-panel")
     assert "No observation records." in panel.get_text()
     assert not panel.select(".evidence-assessment")
+
+
+def test_evidence_timestamps_and_compact_layout(web):
+    client, factory = web
+    with factory() as session:
+        assessment = create_assessment(session, "Synthetic", "Timestamp check")
+        import_findings(
+            session,
+            scan(["short-one", "short-two", "x" * 100]),
+            "synthetic.csv", "generic_csv", assessment.id,
+        )
+        observations = session.scalars(select(Observation).order_by(Observation.id)).all()
+        observations[0].detected_at = datetime(2026, 11, 16, 20, 16, 1)
+        observations[1].detected_at = datetime(2026, 11, 16, 20, 16, 59)
+        observations[2].detected_at = datetime(2026, 11, 17, 8, 30)
+        finding_id = observations[0].finding_id
+        session.commit()
+
+    login_as(client, "admin")
+    response = client.get(f"/findings/{finding_id}")
+    assert response.status_code == 200
+    page = BeautifulSoup(response.text, "html.parser")
+    groups = page.select(".evidence-time-group")
+    assert len(groups) == 2
+    assert len(groups[0].select(".evidence-time")) == 1
+    assert "17 Nov 2026, 08:30" in groups[0].get_text()
+    assert groups[0].select_one(".evidence-observation.evidence-wide")
+    assert len(groups[1].select(".evidence-time")) == 1
+    assert "16 Nov 2026, 20:16" in groups[1].get_text()
+    assert len(groups[1].select(".evidence-observation")) == 2
+    assert not groups[1].select(".evidence-wide")
+    assert "20:16:01" in str(groups[1])
+    assert "20:16:59" in str(groups[1])
+    stylesheet = page.select_one('link[rel="stylesheet"][href^="/static/site.css?v="]')
+    assert stylesheet is not None
+    assert len(stylesheet["href"].split("?v=")[1]) == 12
