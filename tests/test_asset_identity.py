@@ -114,3 +114,73 @@ def test_identity_review_ui_permissions_and_csrf(web):
     assert "Confirmed links" in page.text and "Revoke identity link" in page.text
     with factory() as session:
         assert confirmed_asset_ids(session, aid) == {bid}
+
+def test_logical_asset_group_includes_ipv4_ipv6_and_dns_and_splits_on_revoke(db_session):
+    from app.asset_identity import logical_assets
+    a, b, _, _ = seed(db_session)
+    c = Asset(identity_key="2001:db8::10", display_name="IPv6 record",
+              ip_address="2001:db8::10", exposure="External")
+    actor = UserAccount(username="group-reviewer", name="Reviewer",
+                        email="group@example.test", password_hash="not-used")
+    db_session.add_all([c, actor])
+    db_session.commit()
+    review_identity(db_session, a.id, b.id, actor.id, "confirm", "Verified DNS and IPv4 inventory.")
+    review_identity(db_session, b.id, c.id, actor.id, "confirm", "Verified IPv6 inventory record.")
+    [group] = logical_assets(db_session)
+    assert group.primary.id == min(a.id, b.id, c.id)
+    assert group.ids == tuple(sorted((a.id, b.id, c.id)))
+    assert group.addresses == (("web.example.test",), ("192.0.2.10",), ("2001:db8::10",))
+    assert group.exposure == "Review required"
+    assert group.matches("2001:db8::10")
+    assert group.matches("WEB.EXAMPLE.TEST")
+    # Presentation groups do not make inferred direct links authoritative.
+    assert confirmed_asset_ids(db_session, a.id) == {b.id}
+    review_identity(db_session, b.id, c.id, actor.id, "revoke", "IPv6 address belongs to another record.")
+    assert len(logical_assets(db_session)) == 2
+    assert db_session.get(Asset, c.id).identity_key == "2001:db8::10"
+    assert db_session.get(Asset, b.id).ip_address is None
+
+
+def test_logical_inventory_and_detail_view(web):
+    from bs4 import BeautifulSoup
+    client, factory = web
+    with factory() as session:
+        a, b, f1, f2 = seed(session)
+        aid, bid = a.id, b.id
+        finding_ids = {f1.id, f2.id}
+    token = login_as(client, "admin")
+    def register(url="/assets"):
+        response = client.get(url)
+        assert response.status_code == 200
+        return BeautifulSoup(response.text, "html.parser").select("tr.logical-asset-row")
+
+    assert len(register()) == 2
+    data = {"csrf_token": token, "peer_id": bid, "action": "confirm",
+            "rationale": "Verified same underlying inventory identity."}
+    assert client.post(f"/assets/{aid}/identity", data=data, follow_redirects=False).status_code == 303
+    [row] = register()
+    assert row["data-asset-id"] == str(min(aid, bid))
+    assert "web.example.test" in row.get_text()
+    assert "192.0.2.10" in row.get_text()
+    assert len(register("/assets?q=web.example.test")) == 1
+    assert len(register("/assets?q=192.0.2.10")) == 1
+    for asset_id in (aid, bid):
+        response = client.get(f"/assets/{asset_id}")
+        assert response.status_code == 200
+        page = BeautifulSoup(response.text, "html.parser")
+        summary = page.select_one(".identity-summary").get_text(" ", strip=True)
+        assert "DNS hostname web.example.test" in summary
+        assert "IPv4 address 192.0.2.10" in summary
+        assert "IPv6 address Not provided" in summary
+        assert "2 tracked finding instances across 2 reconciled source records" in page.get_text()
+        for finding_id in finding_ids:
+            assert page.select_one(f'a[href="/findings/{finding_id}"]')
+    assert client.post(f"/assets/{aid}/identity", data={**data, "action": "revoke"},
+                       follow_redirects=False).status_code == 303
+    assert len(register()) == 2
+    page = BeautifulSoup(client.get(f"/assets/{bid}").text, "html.parser")
+    assert "IPv4 address Not provided" in page.select_one(".identity-summary").get_text(" ", strip=True)
+    assert "1 tracked finding instances" in page.get_text()
+    with factory() as session:
+        assert session.get(Asset, bid).ip_address is None
+        assert len(identity_history(session, aid)) == 2
