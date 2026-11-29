@@ -53,6 +53,7 @@ def latest_contexts(session: Session, finding_ids: list[int]) -> dict[int, dict[
         )
         query = (
             select(Observation.finding_id, ObservationSourceMetadata.source_data)
+            .select_from(Observation)
             .join(latest, (Observation.finding_id == latest.c.finding_id)
                           & (Observation.batch_id == latest.c.batch_id))
             .outerjoin(ObservationSourceMetadata,
