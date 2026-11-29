@@ -63,6 +63,8 @@ def find_candidates(session:Session,finding_id:int,limit:int=10)->list[Candidate
         if _location_conflicts(reference.location, other.location):
             continue
         same_location=bool(reference.location and other.location and reference.location==other.location)
+        port, protocol, _ = _location_parts(reference.location)
+        strong_location = same_location and bool(port and protocol)
         peer_cves = _cves(peer.cve)
         shared=cves & peer_cves
         # Conflicting explicit CVE lists cannot be rescued by a generic title match.
@@ -70,11 +72,11 @@ def find_candidates(session:Session,finding_id:int,limit:int=10)->list[Candidate
             continue
         if shared:
             reason='Shared '+', '.join(sorted(shared))
-            if not same_location:
+            if not strong_location:
                 reason += '; service location incomplete or not identical'
             if other.asset_id != reference.asset_id:
                 reason += '; analyst-confirmed asset identity link'
-            matches.append(Candidate(other,'High' if same_location and other.asset_id == reference.asset_id else 'Review',reason))
+            matches.append(Candidate(other,'High' if strong_location and other.asset_id == reference.asset_id else 'Review',reason))
         elif (_title(vuln.title)==_title(peer.title) and len(_title(vuln.title))>=12
               and (not reference.location or not other.location or same_location)):
             reason = 'Matching normalized title'
