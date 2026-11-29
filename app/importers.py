@@ -30,6 +30,11 @@ ALIASES = {
     "port": ("port", "service_port"),
     "protocol": ("protocol", "transport"),
     "path": ("path", "url_path", "endpoint", "location"),
+    # Optional organization-normalized enrichment, not native vendor fields.
+    "component_instance": ("component_instance",),
+    "affected_object": ("affected_object",),
+    "weakness_id": ("weakness_id",),
+    "correlation_scope": ("correlation_scope",),
 }
 
 
@@ -145,6 +150,16 @@ def parse_csv(data: bytes, source: str = "generic_csv") -> list[FindingInput]:
                 raise ImportValidationError("Title is required")
             if len(title) > 300:
                 raise ImportValidationError("Title exceeds 300 characters")
+            from app.correlation_context import normalize_context
+            context = normalize_context({key: field(key) for key in (
+                "component_instance", "affected_object", "weakness_id", "correlation_scope"
+            )})
+            metadata = (
+                {"csv_columns": {str(k): str(v or "")[:10000] for k, v in row.items()}}
+                if source == "nessus_csv" else ({"cve": row.get(selected["cve"])} if selected["cve"] else {})
+            )
+            if context:
+                metadata["correlation_context"] = context
             records.append(FindingInput(
                 asset=asset, title=title, severity=normalize_severity(field("severity"), source),
                 plugin_id=field("plugin_id")[:120], description=field("description")[:10_000],
@@ -152,8 +167,7 @@ def parse_csv(data: bytes, source: str = "generic_csv") -> list[FindingInput]:
                 evidence=field("evidence")[:10_000], cve=normalize_cves(field("cve")),
                 port=field("port")[:20], protocol=field("protocol")[:20],
                 path=field("path")[:200],
-                source_metadata={"csv_columns": {str(k): str(v or "")[:10000] for k,v in row.items()}}
-                    if source == "nessus_csv" else ({"cve": row.get(selected["cve"])} if selected["cve"] else {}),
+                source_metadata=metadata,
             ))
         except ImportValidationError as exc:
             raise ImportValidationError(f"Row {row_index}: {exc}") from exc
@@ -180,8 +194,13 @@ def finding_fingerprint(source: str, record: FindingInput) -> str:
 
 
 def observation_hash(record: FindingInput) -> str:
-    return digest("\x1f".join((record.asset, record.title, record.severity,
-                              record.plugin_id, record.location, record.evidence)))
+    fields = (record.asset, record.title, record.severity,
+              record.plugin_id, record.location, record.evidence)
+    context = record.source_metadata.get("correlation_context")
+    if context:
+        import json
+        fields += (json.dumps(context, sort_keys=True, ensure_ascii=False),)
+    return digest("\x1f".join(fields))
 
 
 def _json_text(value: object, limit: int = 10_000) -> str:
