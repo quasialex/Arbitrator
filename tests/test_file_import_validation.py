@@ -97,8 +97,12 @@ def test_persist_all_three_formats_and_reject_duplicate_uploads(db_session):
     reference = next(f for f in findings if f.vulnerability.source == "plextrac_json"
                      and f.asset.identity_key == "192.0.2.10" and f.location == "443/tcp")
     matches = find_candidates(db_session, reference.id)
-    assert {m.finding.vulnerability.source for m in matches if m.confidence == "High"} == {
-        "nessus_csv", "generic_csv"
-    }
+    expected_sources = {"nessus_csv", "generic_csv"}
+    relevant = [m for m in matches if m.finding.vulnerability.source in expected_sources
+                and m.finding.location == reference.location]
+    assert {m.finding.vulnerability.source for m in relevant} == expected_sources
+    assert all(m.confidence == "Review" for m in relevant)
+    assert all("grouped CVE evidence" in m.reason for m in relevant)
+    assert not any(m.confidence == "High" for m in matches)
     metadata = db_session.get(ObservationSourceMetadata, reference.observations[0].id)
     assert json.loads(metadata.source_data)["exhibits"]
