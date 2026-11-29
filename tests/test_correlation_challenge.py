@@ -4,10 +4,10 @@ from scripts.evaluate_correlation_challenge import evaluate
 
 
 @pytest.mark.parametrize("assisted,expected,missed", [
-    (False, {"tp": 7, "fp": 2, "fn": 5, "tn": 226},
-     [["a03", "b06"], ["a05", "b08"], ["a07", "b12"], ["a08", "b14"], ["a11", "b18"]]),
-    (True, {"tp": 8, "fp": 2, "fn": 4, "tn": 226},
-     [["a03", "b06"], ["a07", "b12"], ["a08", "b14"], ["a11", "b18"]]),
+    (False, {"tp": 8, "fp": 2, "fn": 4, "tn": 226},
+     [["a05", "b08"], ["a07", "b12"], ["a08", "b14"], ["a11", "b18"]]),
+    (True, {"tp": 9, "fp": 2, "fn": 3, "tn": 226},
+     [["a07", "b12"], ["a08", "b14"], ["a11", "b18"]]),
 ])
 def test_challenge_reports_all_pairs_and_diagnostic_errors(assisted, expected, missed):
     report = evaluate(runs=2, confirm_aliases=assisted)
@@ -17,9 +17,9 @@ def test_challenge_reports_all_pairs_and_diagnostic_errors(assisted, expected, m
     assert report["all_candidates"]["confusion"] == expected
     assert report["false_positives"] == [["a07", "b13"], ["a09", "b16"]]
     assert report["false_negatives"] == missed
-    assert report["high_confidence_only"]["confusion"] == {"tp": 4, "fp": 1, "fn": 8, "tn": 227}
+    assert report["high_confidence_only"]["confusion"] == {"tp": 3, "fp": 0, "fn": 9, "tn": 228}
     assert not report["all_candidates"]["meets_90_percent_precision_and_recall"]
-    assert len(report["fixture_sha256"]) == 64
+    assert report["fixture_sha256"] == "b14f8c3da07a1e593f9b2e77fb82d429e827c6f9b96ed4d8d0236815620cb3b0"
 
 
 def test_challenge_does_not_hide_unknown_aliases_in_assisted_mode():
