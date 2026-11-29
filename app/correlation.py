@@ -48,6 +48,11 @@ def _location_conflicts(left: str, right: str) -> bool:
     ))
 
 
+def _location_overlap(left: str, right: str) -> bool:
+    """Positive shared location evidence, not merely absence of contradiction."""
+    return any(a and a == b for a, b in zip(_location_parts(left), _location_parts(right)))
+
+
 def find_candidates(session:Session,finding_id:int,limit:int=10)->list[Candidate]:
     reference=session.scalar(select(Finding).where(Finding.id==finding_id).options(joinedload(Finding.vulnerability)))
     if reference is None:return []
@@ -76,10 +81,16 @@ def find_candidates(session:Session,finding_id:int,limit:int=10)->list[Candidate
                 reason += '; service location incomplete or not identical'
             if other.asset_id != reference.asset_id:
                 reason += '; analyst-confirmed asset identity link'
-            matches.append(Candidate(other,'High' if strong_location and other.asset_id == reference.asset_id else 'Review',reason))
+            single_cve = len(cves) == len(peer_cves) == 1
+            if not single_cve:
+                reason += '; grouped CVE evidence requires review'
+            matches.append(Candidate(other,'High' if strong_location and single_cve and other.asset_id == reference.asset_id else 'Review',reason))
         elif (_title(vuln.title)==_title(peer.title) and len(_title(vuln.title))>=12
-              and (not reference.location or not other.location or same_location)):
+              and (not reference.location or not other.location or same_location
+                   or _location_overlap(reference.location, other.location))):
             reason = 'Matching normalized title'
+            if not strong_location:
+                reason += '; service location incomplete or not identical'
             if other.asset_id != reference.asset_id:
                 reason += '; analyst-confirmed asset identity link'
             matches.append(Candidate(other,'Review',reason))

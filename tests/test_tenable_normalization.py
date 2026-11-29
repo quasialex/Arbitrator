@@ -49,9 +49,10 @@ def test_tenable_cves_are_available_for_cross_source_review(db_session):
     }
     matches = find_candidates(db_session, findings["tenable_json"].id)
     assert [(m.finding.id, m.confidence) for m in matches] == [
-        (findings["nessus_csv"].id, "High")
+        (findings["nessus_csv"].id, "Review")
     ]
     assert "CVE-2026-12346" in matches[0].reason
+    assert "grouped CVE evidence" in matches[0].reason
     assert len(findings) == 2  # candidates never merge findings
     assert len(db_session.scalars(select(Vulnerability)).all()) == 2
 

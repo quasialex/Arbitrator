@@ -21,6 +21,11 @@ from scripts.benchmark_correlation import evaluate
     ("443/tcp", "443/tcp", "", "", "Review"),
     ("443/tcp", "443/tcp", "CVE-2026-12345", "", "Review"),
     ("443/tcp", "8443/tcp", "", "", None),
+    ("443/tcp", "443", "", "", "Review"),
+    ("443/tcp | /admin", "/admin", "", "", "Review"),
+    ("443", "tcp", "", "", None),
+    ("443/tcp", "443/tcp", "CVE-2026-12345, CVE-2026-67890", "CVE-2026-12345", "Review"),
+    ("443/tcp", "443/tcp", "CVE-2026-12345, CVE-2026-67890", "CVE-2026-12345, CVE-2026-67890", "Review"),
 ])
 def test_service_and_cve_constraints(db_session, left, right, left_cve, right_cve, expected):
     asset = Asset(identity_key="web.example.test", display_name="Example")
