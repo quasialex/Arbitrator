@@ -134,11 +134,22 @@ def main():
     p.add_argument('--runs', type=int, default=1)
     p.add_argument('--output', type=Path)
     p.add_argument('--dataset-dir', type=Path)
+    p.add_argument('--generate-only', action='store_true', help='Write scored fixtures without running the database benchmark')
     p.add_argument('--confirm-aliases', action='store_true',
                    help='Evaluate separately with synthetic inventory aliases confirmed')
     args = p.parse_args()
     if not 1 <= args.runs <= 5: p.error('runs must be 1..5')
     try:
+        if args.generate_only:
+            if args.dataset_dir is None:
+                p.error('--generate-only requires --dataset-dir')
+            a, b, cases = generate_fixtures(args.records)
+            args.dataset_dir.mkdir(parents=True, exist_ok=True)
+            (args.dataset_dir / 'baseline_generic.csv').write_bytes(a)
+            (args.dataset_dir / 'followup_nessus.csv').write_bytes(b)
+            (args.dataset_dir / 'ground_truth.json').write_text(json.dumps(cases, indent=2) + '\n')
+            print(f'Generated {args.records} synthetic scored records in {args.dataset_dir}')
+            return
         metrics = evaluate(args.records, args.runs, args.dataset_dir, confirm_aliases=args.confirm_aliases)
     except ValueError as exc:
         p.error(str(exc))
