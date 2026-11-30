@@ -45,7 +45,7 @@ def test_scoped_routing_has_suggestions_and_separate_all_action(web):
     client, factory = web
     with factory() as db:
         assessment = create_assessment(db, 'Example', 'Web check')
-        import_findings(db, b'asset,title,severity\napi.corp.test,Old TLS,High\n',
+        import_findings(db, b'CVSS Score,CVSS Version,asset,title,severity\n8.1,3.1,api.corp.test,Old TLS,High\n',
                         'check.csv', 'generic_csv', assessment.id)
         team = create_team(db, 'Platform Ops', 'platform@example.test')
         asset = db.get(Finding, 1).asset
@@ -70,7 +70,7 @@ def test_scoped_route_rejects_all_instead_of_accidentally_routing_everything(web
     client, factory = web
     with factory() as db:
         assessment = create_assessment(db, 'Example', 'Check')
-        import_findings(db, b'asset,title,severity\nweb.corp.test,Weak TLS,High\n',
+        import_findings(db, b'CVSS Score,CVSS Version,asset,title,severity\n8.1,3.1,web.corp.test,Weak TLS,High\n',
                         'check.csv', 'generic_csv', assessment.id)
         team = create_team(db, 'Platform Ops', 'platform@example.test')
         create_routing_rule(db, team.id, 'hostname_suffix', 'corp.test', 'none', '')
@@ -92,7 +92,7 @@ def test_scoped_route_validates_finding_id_before_routing(web):
     client, factory = web
     with factory() as db:
         assessment = create_assessment(db, 'Example', 'Check')
-        import_findings(db, b'asset,title,severity\nweb.corp.test,Weak TLS,High\n',
+        import_findings(db, b'CVSS Score,CVSS Version,asset,title,severity\n8.1,3.1,web.corp.test,Weak TLS,High\n',
                         'check.csv', 'generic_csv', assessment.id)
     csrf = login_as(client, 'admin')
     for invalid in ('abc', '9999999', ''):
