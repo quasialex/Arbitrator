@@ -6,7 +6,7 @@ from app.importers import (
 
 
 def test_generic_headers_and_optional_plugin_id():
-    raw = b"Host,Finding,Risk,Owner\nWeb01.Example.TEST.,Access control gap,High,AppSec\n"
+    raw = b"Host,Finding,Risk,Owner,CVSS Score,CVSS Version\nWeb01.Example.TEST.,Access control gap,High,AppSec,8.1,3.1\n"
     records = parse_csv(raw)
     assert len(records) == 1
     assert records[0].asset == "web01.example.test"
@@ -16,7 +16,7 @@ def test_generic_headers_and_optional_plugin_id():
 
 
 def test_nessus_numeric_severity():
-    raw = b"Host,Plugin ID,Name,Risk\n192.0.2.3,10001,TLS configuration,3\n"
+    raw = b"Host,Plugin ID,Name,Risk,CVSS Score,CVSS Version\n192.0.2.3,10001,TLS configuration,3,8.1,3.1\n"
     records = parse_csv(raw, "nessus_csv")
     assert records[0].severity == "High"
     assert records[0].plugin_id == "10001"
