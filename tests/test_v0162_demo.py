@@ -20,6 +20,10 @@ def test_sample_campaign_can_be_loaded_from_browser_once(web):
         assert db.scalar(select(func.count()).select_from(Asset)) == 14
         assert db.scalar(select(func.count()).select_from(Finding)) == 27
         assert db.scalar(select(func.count()).select_from(Observation)) == 39
+        findings = db.scalars(select(Finding)).all()
+        assert all(f.cvss_score is not None for f in findings if f.vulnerability.source != 'nuclei_jsonl')
+        assert any(f.cvss_score is None for f in findings if f.vulnerability.source == 'nuclei_jsonl')
+        assert any(f.cvss_score is not None for f in findings if f.vulnerability.source == 'nuclei_jsonl')
         assert db.scalar(select(func.count()).select_from(GovernanceWorkItem)) == 3
         # Existing user accounts remain intact.
         assert db.scalar(select(func.count()).select_from(UserAccount)) == 4
