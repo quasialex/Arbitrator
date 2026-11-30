@@ -37,7 +37,7 @@ def numeric_cwes(raw):
 def normalize_version(value):
     if missing(value):
         return "Unspecified"
-    v = str(value).strip().lower().replace("cvss", "").strip().lstrip("v").strip()
+    v = str(value).strip().lower().replace("cvss", "").strip(" :").lstrip("v").strip()
     v = {"2": "2.0", "3": "3.x", "4": "4.0"}.get(v, v)
     if v not in VERSIONS[:-1] and v != "unspecified":
         raise ImportValidationError("Unsupported CVSS version")
@@ -59,6 +59,10 @@ def normalize_rating(score, version=None, vector=None, source_field=""):
     vector = vector_text(vector)
     v = normalize_version(version)
     match = re.match(r"^(?:CVSS:)?([234]\.[01])/", vector, re.I)
+    if vector.upper().startswith("CVSS2#"):
+        if v not in {"Unspecified", "2.0"}:
+            raise ImportValidationError("CVSS vector version conflicts with score version")
+        v = "2.0"
     if match:
         inferred = normalize_version(match.group(1))
         if v not in {"Unspecified", inferred} and not (v == "3.x" and inferred.startswith("3.")):
