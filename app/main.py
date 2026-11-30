@@ -160,7 +160,10 @@ def ordered(stmt, sort: str, direction: str, allowed: dict, default_key: str = "
     key = sort if sort in allowed else default_key
     dir_value = direction if direction in {"asc", "desc"} else default_dir
     col = allowed[key]
-    stmt = stmt.order_by(None).order_by(col.asc() if dir_value == "asc" else col.desc())
+    order = col.asc() if dir_value == "asc" else col.desc()
+    if key == "cvss":
+        order = order.nulls_last()
+    stmt = stmt.order_by(None).order_by(order)
     if tie is not None and col is not tie:
         stmt = stmt.order_by(tie.desc())
     return stmt, {"key": key, "direction": dir_value}
