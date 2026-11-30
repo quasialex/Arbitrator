@@ -435,12 +435,37 @@ def parse_plextrac_json(data: bytes) -> list[FindingInput]:
     return output
 
 
+def _looks_like_positional_consultant(data: bytes) -> bool:
+    """Recognize headerless legacy rows without bypassing named-header validation."""
+    try:
+        reader = csv.reader(io.StringIO(data.decode("utf-8-sig"), newline=""))
+        first = next((row for row in reader if any(value.strip() for value in row)), [])
+    except (UnicodeDecodeError, csv.Error):
+        return False
+    if len(first) < 9 or not first[0].strip() or not first[5].strip():
+        return False
+    # A recognizable named header must never be reinterpreted as a finding,
+    # even if it is malformed or contains duplicate columns.
+    normalized = {normalize_header(value) for value in first}
+    core_headers = set(ALIASES["asset"] + ALIASES["title"] + ALIASES["severity"])
+    if normalized & core_headers:
+        return False
+    try:
+        normalize_severity(first[3], "sec1_csv")
+    except ImportValidationError:
+        return False
+    return True
+
+
 def parse_source(data: bytes, source: str) -> list[FindingInput]:
     if source == "generic_csv":
         try:
             return parse_csv(data, source)
         except ImportValidationError as exc:
-            if str(exc) != "CSV must include an asset/host and a title/finding column":
+            if str(exc) not in {
+                "CSV must include an asset/host and a title/finding column",
+                "CSV has ambiguous or duplicate column names",
+            } or not _looks_like_positional_consultant(data):
                 raise
             from app.source_adapters import parse_consultant_csv
             return parse_consultant_csv(data)
