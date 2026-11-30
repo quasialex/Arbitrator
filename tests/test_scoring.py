@@ -176,6 +176,29 @@ def test_scoring_ui_sort_filter_and_discrepancy(web):
     assert "0.0" in html.text
     missing = client.get("/findings?cvss=missing")
     assert "Unscored example" in missing.text and "High scored" not in missing.text
+    cwe_result = client.get("/findings?q=CWE-89")
+    assert "High scored" in cwe_result.text and "Zero scored" not in cwe_result.text
     detail = client.get(f"/findings/{finding_id}")
     assert detail.status_code == 200
     assert "CWE-89" in detail.text and "Severity discrepancy" in detail.text
+
+
+def test_static_benchmark_matches_scored_generator_without_changing_labels():
+    first, second, truth = generate_fixtures(1000)
+    folder = ROOT / "sample_data/benchmark_1000"
+    assert first == (folder / "baseline_generic.csv").read_bytes()
+    assert second == (folder / "followup_nessus.csv").read_bytes()
+    assert truth == json.loads((folder / "ground_truth.json").read_text())
+
+
+def test_plextrac_explicit_versioned_risk_score_and_optional_cwe():
+    event = {"findings": [{"title": "Synthetic finding", "severity": "High",
+                           "affected_assets": [{"asset": "app.example.test"}],
+                           "risk_score": {"cvss_v3_1": {"baseScore": 8.1, "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N"}},
+                           "common_identifiers": {"CWE": [{"id": 639, "name": "CWE-639"}]}}]}
+    [row] = parse_source(json.dumps(event).encode(), "plextrac_json")
+    assert row.scoring.score == 8.1 and row.scoring.version == "3.1" and row.scoring.cwe == "CWE-639"
+    event["findings"][0]["cvss_score"] = 7.5
+    event["findings"][0]["cvss_version"] = "3.1"
+    with pytest.raises(ImportValidationError, match="Conflicting CVSS"):
+        parse_source(json.dumps(event).encode(), "plextrac_json")
