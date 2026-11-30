@@ -22,6 +22,8 @@ def normalize_cwes(raw):
 
 def numeric_cwes(raw):
     """Only for source fields explicitly defined as CWE identifiers."""
+    if isinstance(raw, str) and re.fullmatch(r"[0-9,;\s]+", raw):
+        raw = re.split(r"[,;\s]+", raw.strip())
     if not isinstance(raw, (list, tuple)):
         raw = [raw]
     values = []
@@ -118,7 +120,13 @@ def scoring(candidates, cwe=None, *, required=True):
             raise ImportValidationError("CVSS base score is required (supply a source score, including explicit 0.0 if applicable)")
         return Scoring(cwe=numeric_cwes(cwe))
     # Prefer newest explicitly identified standard; never relabel an unversioned score.
-    ratings.sort(key=lambda r: VERSIONS.index(r["version"]))
+    seen_versions = {}
+    for rating in ratings:
+        v = rating["version"]
+        if v in seen_versions and seen_versions[v] != rating["score"]:
+            raise ImportValidationError("Conflicting CVSS base scores for the same version")
+        seen_versions[v] = rating["score"]
+    ratings.sort(key=lambda r: (VERSIONS.index(r["version"]), not bool(r["vector"])))
     primary = ratings[0]
     return Scoring(primary["score"], primary["version"], primary["vector"],
                    numeric_cwes(cwe), tuple(ratings))
@@ -156,13 +164,16 @@ def plextrac_scoring(item):
     risk = item.get("risk_score")
     # Explicit version-keyed objects; do not treat likelihood × impact as CVSS.
     if isinstance(risk, dict):
-        for key, version in (("cvss", "2.0"), ("cvss2", "2.0"), ("cvss3", "3.x"),
-                             ("cvss31", "3.1"), ("cvss30", "3.0"), ("cvss4", "4.0"),
-                             ("CVSS:2.0", "2.0"), ("CVSS:3.0", "3.0"), ("CVSS:3.1", "3.1"), ("CVSS:4.0", "4.0")):
-            entry = risk.get(key)
-            if isinstance(entry, dict):
-                value = entry.get("base_score", entry.get("value", entry.get("score")))
-                candidates.append((value, version, entry.get("vector", entry.get("calculation")), "risk_score." + key))
+        versions = {"cvss": "2.0", "cvss2": "2.0", "cvss20": "2.0",
+                    "cvss3": "3.x", "cvss30": "3.0", "cvss31": "3.1",
+                    "cvss4": "4.0", "cvss40": "4.0"}
+        for key, entry in risk.items():
+            normalized = re.sub(r"[^a-z0-9]", "", str(key).lower()).replace("cvssv", "cvss")
+            version = versions.get(normalized)
+            if version and isinstance(entry, dict):
+                value = entry.get("base_score", entry.get("baseScore", entry.get("value", entry.get("score"))))
+                vector = entry.get("vector", entry.get("vectorString", entry.get("calculation")))
+                candidates.append((value, version, vector, "risk_score." + str(key)))
     identifiers = item.get("common_identifiers")
     return scoring(candidates, identifiers.get("CWE") if isinstance(identifiers, dict) else item.get("cwe"))
 
