@@ -121,7 +121,7 @@ class Finding(Base):
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), nullable=False)
     vulnerability_id: Mapped[int] = mapped_column(ForeignKey("vulnerabilities.id"), nullable=False)
     severity: Mapped[str] = mapped_column(String(20), nullable=False)
-    cvss_score: Mapped[float | None] = mapped_column(Float)
+    cvss_score: Mapped[float | None] = mapped_column(Float, index=True)
     cvss_version: Mapped[str | None] = mapped_column(String(20))
     cvss_vector: Mapped[str | None] = mapped_column(Text)
     cwe: Mapped[str | None] = mapped_column(Text)
