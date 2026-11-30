@@ -1,0 +1,74 @@
+[
+  {
+    "plugin": {
+      "id": 94001,
+      "name": "Synthetic multi-version TLS finding",
+      "risk_factor": "High",
+      "cvss_base_score": 7.5,
+      "cvss3_base_score": 8.1,
+      "cvss3_vector": {
+        "raw": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N"
+      },
+      "cwe": [
+        326
+      ],
+      "cve": [
+        "CVE-2026-12345"
+      ]
+    },
+    "asset": {
+      "ipv4": "192.0.2.10",
+      "fqdn": "tls.example.test"
+    },
+    "port": {
+      "port": 443,
+      "protocol": "tcp"
+    },
+    "output": "Fictional protocol result",
+    "last_found": "2026-11-15T00:00:00Z"
+  },
+  {
+    "plugin": {
+      "id": 94002,
+      "name": "Synthetic v4 severity discrepancy",
+      "risk_factor": "High",
+      "cvss4_base_score": 6.9,
+      "cvss4_vector": {
+        "raw": "AV:N/AC:L/AT:P/PR:H/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:H"
+      },
+      "cvss3_base_score": 8.8,
+      "cwe": [
+        "CWE-20"
+      ]
+    },
+    "asset": {
+      "ipv4": "192.0.2.11"
+    },
+    "port": {
+      "port": 443,
+      "protocol": "tcp"
+    },
+    "output": "Fictional component evidence",
+    "last_found": "2026-11-15T00:00:00Z"
+  },
+  {
+    "plugin": {
+      "id": 94003,
+      "name": "Synthetic inventory record",
+      "risk_factor": 0,
+      "cvss3_base_score": 0,
+      "cvss3_vector": {
+        "raw": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N"
+      }
+    },
+    "asset": {
+      "ipv4": "192.0.2.12"
+    },
+    "port": {
+      "port": 22,
+      "protocol": "tcp"
+    },
+    "output": "Fictional inventory evidence",
+    "last_found": "2026-11-15T00:00:00Z"
+  }
+]
