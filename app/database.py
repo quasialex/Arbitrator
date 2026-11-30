@@ -43,6 +43,7 @@ def init_db() -> None:
                                        ("reported_severity", "VARCHAR(20)")):
                     if name not in existing:
                         conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
+            conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_findings_cvss_score ON findings (cvss_score)")
 
 
 def get_session():
