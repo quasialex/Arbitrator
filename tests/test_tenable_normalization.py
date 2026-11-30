@@ -11,7 +11,7 @@ from app.services import import_findings
 
 def test_tenable_numeric_zero_risk_factor_is_not_discarded():
     data = [{
-        "plugin": {"id": 10001, "name": "Synthetic inventory check", "risk_factor": 0},
+        "plugin": {"id": 10001, "name": "Synthetic inventory check", "risk_factor": 0, "cvss3_base_score": 0.0},
         "asset": {"ipv4": "192.0.2.10"},
     }]
     [row] = parse_source(json.dumps(data).encode(), "tenable_json")
@@ -23,7 +23,7 @@ def test_tenable_cves_are_available_for_cross_source_review(db_session):
         "plugin": {
             "id": 10002,
             "name": "Synthetic TLS weakness",
-            "risk_factor": "High",
+            "risk_factor": "High", "cvss3_base_score": 8.1,
             "cve": ["CVE-2026-12345", "CVE-2026-12346"],
         },
         "asset": {"ipv4": "192.0.2.10"},
@@ -38,8 +38,8 @@ def test_tenable_cves_are_available_for_cross_source_review(db_session):
     import_findings(db_session, raw, "synthetic-tenable.json", "tenable_json")
     import_findings(
         db_session,
-        b"Host,Plugin ID,Name,Risk,CVE,Port,Protocol\n"
-        b"192.0.2.10,90001,Independent synthetic check,High,CVE-2026-12346,443,tcp\n",
+        b"Host,Plugin ID,Name,Risk,CVE,Port,Protocol,CVSS Score\n"
+        b"192.0.2.10,90001,Independent synthetic check,High,CVE-2026-12346,443,tcp,8.1\n",
         "synthetic-nessus.csv",
         "nessus_csv",
     )
@@ -60,7 +60,7 @@ def test_tenable_cves_are_available_for_cross_source_review(db_session):
 def test_tenable_cves_preserved_beyond_old_summary_limit():
     cves = [f"CVE-2026-{12345+i}" for i in range(8)]
     data = [{
-        "plugin": {"id": 10003, "name": "Synthetic check", "risk_factor": "Low", "cve": cves},
+        "plugin": {"id": 10003, "name": "Synthetic check", "risk_factor": "Low", "cvss3_base_score": 3.1, "cve": cves},
         "asset": {"ipv4": "192.0.2.11"},
     }]
     [row] = parse_source(json.dumps(data).encode(), "tenable_json")
