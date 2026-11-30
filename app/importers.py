@@ -436,8 +436,7 @@ def parse_source(data: bytes, source: str) -> list[FindingInput]:
         try:
             return parse_csv(data, source)
         except ImportValidationError as exc:
-            if str(exc) not in {"CSV must include an asset/host and a title/finding column",
-                                "CSV has ambiguous or duplicate column names"}:
+            if str(exc) != "CSV must include an asset/host and a title/finding column":
                 raise
             from app.source_adapters import parse_consultant_csv
             return parse_consultant_csv(data)
