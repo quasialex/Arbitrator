@@ -202,3 +202,20 @@ def test_plextrac_explicit_versioned_risk_score_and_optional_cwe():
     event["findings"][0]["cvss_version"] = "3.1"
     with pytest.raises(ImportValidationError, match="Conflicting CVSS"):
         parse_source(json.dumps(event).encode(), "plextrac_json")
+
+
+def test_headerless_consultant_scoring_and_missing_score():
+    raw = b"SQL injection,x,x,High,x,web01.example.test,desc,rec,verify,img,8.1,3.1\n"
+    [record] = parse_source(raw, "generic_csv")
+    assert record.asset == "web01.example.test"
+    assert record.scoring.score == 8.1
+    assert record.scoring.version == "3.1"
+    with pytest.raises(ImportValidationError, match="CVSS base score is required"):
+        parse_source(raw.replace(b",8.1,3.1", b""), "generic_csv")
+
+
+def test_named_duplicate_header_cannot_fall_back_to_positional_parser():
+    raw = (b"Asset,Title,Asset,High,Unused,example.test,Description,Recommendation,Verification,Evidence,CVSS Score,CVSS Version\n"
+           b"SQL injection,x,x,High,x,web01.example.test,desc,rec,verify,img,8.1,3.1\n")
+    with pytest.raises(ImportValidationError, match="ambiguous or duplicate column names"):
+        parse_source(raw, "generic_csv")
