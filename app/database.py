@@ -36,6 +36,13 @@ def init_db() -> None:
             for column, max_length in (("group_name", 200), ("group_email", 255), ("instance_url", 255)):
                 if column not in columns:
                     conn.exec_driver_sql(f"ALTER TABLE servicenow_group_mappings ADD COLUMN {column} VARCHAR({max_length}) NOT NULL DEFAULT ''")
+            for table in ("findings", "observations"):
+                existing = {c["name"] for c in inspect(conn).get_columns(table)}
+                for name, sql_type in (("cvss_score", "FLOAT"), ("cvss_version", "VARCHAR(20)"),
+                                       ("cvss_vector", "TEXT"), ("cwe", "TEXT"),
+                                       ("reported_severity", "VARCHAR(20)")):
+                    if name not in existing:
+                        conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
 
 
 def get_session():
