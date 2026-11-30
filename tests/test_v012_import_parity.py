@@ -150,7 +150,7 @@ def test_mocked_tenable_export_api_no_external_network(db_session,monkeypatch):
         if req.url.path=='/vulns/export/abc123/status':
             return httpx.Response(200,json={'status':'FINISHED','chunks_available':[0]})
         return httpx.Response(200,json=[{'asset':{'ipv4':'192.0.2.1'},
-                                       'plugin':{'id':99,'name':'Check','risk_factor':'Low'}}])
+                                       'plugin':{'id':99,'name':'Check','risk_factor':'Low','cvss3_base_score':3.1}}])
     with httpx.Client(base_url='https://cloud.tenable.com',transport=httpx.MockTransport(handle)) as c:
         raw=export_tenable_vulnerabilities(db_session,user.id,days=15,client=c)
     assert len(parse_source(raw,'tenable_json'))==1
@@ -182,7 +182,7 @@ def test_v012_ui_profile_import_admin_connector_navigation(web,monkeypatch):
 
 
 def test_old_sec1_csv_positions_are_preserved():
-    columns=['0','Legacy issue','2','3','High/80','Explanation','Solution','192.0.2.3, 192.0.2.4']
+    columns=['0','Legacy issue','2','3','High/80','Explanation','Solution','192.0.2.3, 192.0.2.4','8.1','3.1']
     import csv,io
     buf=io.StringIO();csv.writer(buf).writerow(columns)
     rows=parse_source(buf.getvalue().encode(),'old_sec1_csv')
@@ -219,7 +219,7 @@ def test_user_can_save_connect_and_import_mocked_tenable(web,monkeypatch):
     with factory() as db:
         assert has_tenable_credentials(db,1)
     monkeypatch.setattr(main,'export_tenable_vulnerabilities',lambda *args,**kwargs:json.dumps([
-        {'plugin':{'id':123,'name':'Weak header','risk_factor':'informational'},
+        {'plugin':{'id':123,'name':'Weak header','risk_factor':'informational','cvss3_base_score':0.0},
          'asset':{'ipv4':'192.0.2.61'}, 'output':'Synthetic proof'}]).encode())
     response=client.post('/imports/tenable',data={'csrf_token':token,'assessment_id':assessment.id,'days':30},
         follow_redirects=False)
