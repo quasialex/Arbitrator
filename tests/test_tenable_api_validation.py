@@ -27,7 +27,7 @@ def export(db_session, demo_account, handler, **kwargs):
 def record(port, timestamp):
     return {
         "asset": {"ipv4": "192.0.2.10"},
-        "plugin": {"id": 90001, "name": "Synthetic TLS check", "risk_factor": "High"},
+        "plugin": {"id": 90001, "name": "Synthetic TLS check", "risk_factor": "High", "cvss3_base_score": 8.1},
         "port": {"port": port, "protocol": "TCP"},
         "last_found": timestamp,
         "output": f"Fictional evidence for port {port}",
