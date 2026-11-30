@@ -30,3 +30,7 @@ For a safe, synthetic demonstration, simply run `python -m scripts.verify_sqlite
 ## Synthetic benchmark
 
 Two generated CSV fixtures contain up to 1,000 findings total. For a UI test, create two assessments, import `baseline_generic.csv` and `followup_nessus.csv` as their respective formats and inspect the findings register. This is **not** the 27-finding Atlas Labs web demo; it is a separate, controlled scalability/accuracy fixture. Always import it into a separate empty assessment workspace.
+
+### Scoring schema upgrade
+
+Before upgrading an existing SQLite workspace, back it up and stop other writers. Application startup adds nullable scoring columns to findings and observations and creates a numeric score index. Existing records, governance decisions, source evidence and historic severity are preserved; unknown historical scores remain NULL rather than being assigned fabricated values. Reimport of an enriched authorized report is a new observation, not an in-place rewrite. The sample loader remains empty-workspace-only; use a separate disposable database for the updated campaign.
