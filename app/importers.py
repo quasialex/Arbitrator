@@ -184,6 +184,10 @@ def parse_csv(data: bytes, source: str = "generic_csv") -> list[FindingInput]:
             from app.scoring import csv_scoring
             severity = normalize_severity(field("severity"), source)
             rating = csv_scoring(field)
+            raw_scoring = {key: row.get(selected[key]) for key in selected
+                           if (key.startswith("cvss") or key == "cwe") and selected[key]}
+            if raw_scoring:
+                metadata["source_scoring"] = raw_scoring
             records.append(FindingInput(
                 asset=asset, title=title, severity=severity, reported_severity=severity, scoring=rating,
                 plugin_id=field("plugin_id")[:120], description=field("description")[:10_000],
