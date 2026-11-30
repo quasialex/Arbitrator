@@ -266,6 +266,7 @@ def parse_plextrac_export(data: bytes) -> list[FindingInput]:
                     'exhibits': item.get('exhibits') or [],
                     'asset_ports': ports,
                     'source_fields': item.get('fields') or {},
+                    'normalized_source_scoring': {k: item.get(k) for k in ('cvss_score', 'cvss_version', 'cvss_vector') if k in item},
                     'risk_score': item.get('risk_score'),
                     'common_identifiers': item.get('common_identifiers'),
                     'cve': cves,
@@ -380,7 +381,7 @@ def parse_tenable_export(data: bytes) -> list[FindingInput]:
             raise ImportValidationError(f'Tenable row {idx}: invalid nested fields')
         raw_id = str(plugin.get('id') or '').strip()
         if not raw_id:
-            continue  # Existing mapping rule: no identity without a plugin ID
+            raise ImportValidationError(f'Tenable row {idx}: plugin ID is required')
         ips = asset.get('ipv4') or asset.get('ip') or asset.get('fqdn') or asset.get('hostname')
         if isinstance(ips, list): ips = ips[0] if ips else ''
         if not ips:
