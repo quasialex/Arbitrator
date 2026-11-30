@@ -35,18 +35,18 @@ ALIASES = {
     "affected_object": ("affected_object",),
     "weakness_id": ("weakness_id",),
     "correlation_scope": ("correlation_scope",),
-    "cvss_score": ("cvss_score", "cvss_base_score", "cvss", "base_score"),
+    "cvss_score": ("cvss_score", "cvss_base_score", "cvss"),
     "cvss_version": ("cvss_version",),
     "cvss_vector": ("cvss_vector", "cvss_metrics"),
-    "cvss4_score": ("cvss_v4_0_base_score", "cvss_4_0_base_score", "cvss4_base_score", "cvssv4_base_score"),
+    "cvss4_score": ("cvss_v4_0_base_score", "cvss_v4_0_score", "cvss_4_0_base_score", "cvss4_base_score", "cvssv4_base_score"),
     "cvss4_vector": ("cvss_v4_0_vector", "cvss_4_0_vector", "cvss4_vector", "cvssv4_vector"),
-    "cvss31_score": ("cvss_v3_1_base_score", "cvss_3_1_base_score", "cvss31_base_score"),
+    "cvss31_score": ("cvss_v3_1_base_score", "cvss_v3_1_score", "cvss_3_1_base_score", "cvss31_base_score"),
     "cvss31_vector": ("cvss_v3_1_vector", "cvss_3_1_vector", "cvss31_vector"),
-    "cvss30_score": ("cvss_v3_0_base_score", "cvss_3_0_base_score", "cvss30_base_score"),
+    "cvss30_score": ("cvss_v3_0_base_score", "cvss_v3_0_score", "cvss_3_0_base_score", "cvss30_base_score"),
     "cvss30_vector": ("cvss_v3_0_vector", "cvss_3_0_vector", "cvss30_vector"),
     "cvss3_score": ("cvss_v3_base_score", "cvss3_base_score", "cvssv3_base_score"),
     "cvss3_vector": ("cvss_v3_vector", "cvss3_vector", "cvssv3_vector"),
-    "cvss2_score": ("cvss_v2_0_base_score", "cvss_2_0_base_score", "cvss_v2_base_score", "cvss2_base_score", "cvssv2_base_score"),
+    "cvss2_score": ("cvss_v2_0_base_score", "cvss_v2_0_score", "cvss_2_0_base_score", "cvss_v2_base_score", "cvss2_base_score", "cvssv2_base_score"),
     "cvss2_vector": ("cvss_v2_0_vector", "cvss_2_0_vector", "cvss_v2_vector", "cvss2_vector", "cvssv2_vector"),
     "cwe": ("cwe", "cwe_id", "cwe_ids"),
 }
@@ -348,7 +348,7 @@ def parse_nuclei_jsonl(data: bytes) -> list[FindingInput]:
             from app.scoring import nuclei_scoring, derived_severity, missing
             rating = nuclei_scoring(classification)
             raw_severity = info.get("severity")
-            reported = None if missing(raw_severity) or str(raw_severity).lower() == "unknown" else normalize_severity(raw_severity, "nuclei_jsonl")
+            reported = None if missing(raw_severity) or str(raw_severity).strip().lower() == "unknown" else normalize_severity(raw_severity, "nuclei_jsonl")
             severity = reported or derived_severity(rating.score, rating.version) or "Unknown"
             cve = classification.get("cve-id") or ""
             evidence = event.get("extracted-results") or event.get("matcher-name") or target
