@@ -29,9 +29,9 @@ def metric(page, label):
 def seed(factory):
     with factory() as db:
         assessment = create_assessment(db, "Dashboard lab", "Baseline")
-        data = (b"asset,title,severity\nweb.example.test,Weak TLS,High\n"
-                b"192.0.2.10,Weak header,Medium\n"
-                b"db.example.test,Outdated database,Critical\n")
+        data = (b"CVSS Score,CVSS Version,asset,title,severity\n8.1,3.1,web.example.test,Weak TLS,High\n"
+                b"5.3,3.1,192.0.2.10,Weak header,Medium\n"
+                b"9.8,3.1,db.example.test,Outdated database,Critical\n")
         import_findings(db, data, "baseline.csv", "generic_csv", assessment.id)
         followup = create_assessment(db, "Dashboard lab", "Follow-up")
         import_findings(db, data, "followup.csv", "generic_csv", followup.id)
