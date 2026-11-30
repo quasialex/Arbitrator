@@ -27,8 +27,8 @@ def generate_fixtures(size: int) -> tuple[bytes, bytes, list[dict]]:
     independent identity verification, 1 unrelated finding (negative).
     An alias is not automatically reconciled: source identity is authoritative.
     """
-    if size % 20 or not 100 <= size <= 1000:
-        raise ValueError('size must be a multiple of 20 from 100 through 1000')
+    if size % 20 or not 100 <= size <= 10000:
+        raise ValueError('size must be a multiple of 20 from 100 through 10000')
     source_a, source_b, cases = [], [], []
     for i in range(size // 2):
         kind = ('true_match' if i % 10 <= 6 else
