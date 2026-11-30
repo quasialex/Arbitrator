@@ -224,9 +224,10 @@ def observation_hash(record: FindingInput) -> str:
     if context:
         import json
         fields += (json.dumps(context, sort_keys=True, ensure_ascii=False),)
-    if record.scoring.ratings or record.scoring.cwe:
+    if record.scoring.ratings or record.scoring.cwe or record.reported_severity is not None:
         import json
-        fields += (json.dumps({"ratings": record.scoring.ratings, "cwe": record.scoring.cwe}, sort_keys=True),)
+        fields += (json.dumps({"ratings": record.scoring.ratings, "cwe": record.scoring.cwe,
+                               "reported_severity": record.reported_severity}, sort_keys=True),)
     return digest("\x1f".join(fields))
 
 
