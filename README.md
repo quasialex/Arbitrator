@@ -17,6 +17,7 @@ Arbitrator is a Python/FastAPI application for consolidating security assessment
 - Sortable, filterable registers with pagination; local synthetic campaign and benchmark fixtures.
 - Reversible analyst-confirmed asset identity links and consolidated inventory views.
 - Advisory cross-source correlation with explicit service constraints, optional structured CSV evidence and confidence explanations.
+- Normalized base CVSS and optional CWE, version-aware severity comparisons, historical scoring and score sorting. New pentest, Nessus, PlexTrac and Tenable imports require supplied severity and CVSS; Nuclei can omit them.
 
 See [Changelog](CHANGELOG.md) for the functional baseline and validation limitations.
 

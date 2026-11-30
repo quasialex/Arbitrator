@@ -36,7 +36,7 @@ from app.workflows import (edit_asset, assign_assets, assign_finding, create_tea
                            create_decision_maker, record_decision, record_authenticated_decision, update_team, update_decision_maker)
 
 BASE_DIR = Path(__file__).resolve().parent
-SEVERITIES = ("Critical", "High", "Medium", "Low", "Informational")
+SEVERITIES = ("Critical", "High", "Medium", "Low", "Informational", "Unknown")
 NETWORK_CLASSES = ("Internal", "External", "Review required")
 DEFAULT_ROLES = ("Security lead", "Security reviewer", "Risk approver", "Risk officer",
                  "Security manager", "Risk lead", "Business service representative")
@@ -160,13 +160,16 @@ def ordered(stmt, sort: str, direction: str, allowed: dict, default_key: str = "
     key = sort if sort in allowed else default_key
     dir_value = direction if direction in {"asc", "desc"} else default_dir
     col = allowed[key]
-    stmt = stmt.order_by(None).order_by(col.asc() if dir_value == "asc" else col.desc())
+    order = col.asc() if dir_value == "asc" else col.desc()
+    if key == "cvss":
+        order = order.nulls_last()
+    stmt = stmt.order_by(None).order_by(order)
     if tie is not None and col is not tie:
         stmt = stmt.order_by(tie.desc())
     return stmt, {"key": key, "direction": dir_value}
 
 SEVERITY_RANK = case((Finding.severity=="Critical",4),(Finding.severity=="High",3),
-                     (Finding.severity=="Medium",2),(Finding.severity=="Low",1),else_=0)
+                     (Finding.severity=="Medium",2),(Finding.severity=="Low",1),(Finding.severity=="Informational",0),else_=-1)
 
 def teams(session: Session):
     return session.scalars(select(Owner).order_by(Owner.name)).all()
@@ -727,7 +730,7 @@ def update_asset_identity(asset_id: int, request: Request, peer_id: int = Form(.
 
 @app.get("/findings", response_class=HTMLResponse)
 def findings_page(request: Request, severity: str = "", q: str = "", owner: str = "", sort: str = "id", direction: str = "desc",
-                  exposure: str = "", state: str = "", engagement_id: str = "",
+                  exposure: str = "", state: str = "", engagement_id: str = "", cvss: str = "",
                   page_num: int = 1, page_size: int = 10, session: Session = Depends(get_session)):
     stmt = (select(Finding).join(Asset).join(Vulnerability)
             .options(joinedload(Finding.asset),
@@ -735,11 +738,15 @@ def findings_page(request: Request, severity: str = "", q: str = "", owner: str 
             .order_by(Finding.id.desc()))
     if severity in SEVERITIES:
         stmt = stmt.where(Finding.severity == severity)
+    if cvss == "missing":
+        stmt = stmt.where(Finding.cvss_score.is_(None))
+    elif cvss == "present":
+        stmt = stmt.where(Finding.cvss_score.is_not(None))
     if q.strip():
         qlike = "%" + q.strip()[:100] + "%"
         stmt = stmt.where(or_(Vulnerability.title.ilike(qlike), Asset.identity_key.ilike(qlike),
                               Asset.display_name.ilike(qlike), Vulnerability.external_key.ilike(qlike),
-                              Vulnerability.cve.ilike(qlike)))
+                              Vulnerability.cve.ilike(qlike), Finding.cwe.ilike(qlike)))
     if owner == "unassigned":
         stmt = stmt.where(effective_owner_predicate().is_(None))
     elif owner.isdecimal():
@@ -755,12 +762,12 @@ def findings_page(request: Request, severity: str = "", q: str = "", owner: str 
     stmt = stmt.outerjoin(Owner, Owner.id==Finding.assigned_owner_id)
     stmt, sorting = ordered(stmt,sort,direction,{"id":Finding.id,"name":func.lower(Vulnerability.title),
         "asset":func.lower(Asset.display_name),"severity":SEVERITY_RANK,"owner":func.lower(Owner.name),
-        "exposure":Asset.exposure,"governance":Finding.workflow_state},tie=Finding.id)
+        "cvss":Finding.cvss_score, "exposure":Asset.exposure,"governance":Finding.workflow_state},tie=Finding.id)
     rows, paging = paginate(session, stmt, page_num, page_size)
     engagements = session.scalars(select(Engagement).order_by(Engagement.name)).all()
     return page(request, "findings.html", findings=rows, paging=paging, sorting=sorting, groups=teams(session),
                 engagements=engagements, selected=dict(severity=severity, q=q, owner=owner,
-                exposure=exposure, state=state, engagement_id=engagement_id),
+                exposure=exposure, state=state, engagement_id=engagement_id, cvss=cvss),
                 link=lambda **kw: page_href(request, **kw), active="findings",
                 notice=request.query_params.get("notice"), error=request.query_params.get("error"))
 

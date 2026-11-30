@@ -20,6 +20,7 @@ from app.importers import (
     MAX_ROWS, MAX_UPLOAD_BYTES, FindingInput, ImportValidationError,
     normalize_asset, normalize_severity, normalize_cves,
 )
+from app.scoring import plextrac_scoring, tenable_scoring, csv_scoring, scoring
 
 
 def _check_size(data: bytes, label: str) -> str:
@@ -239,6 +240,10 @@ def parse_plextrac_export(data: bytes) -> list[FindingInput]:
         identifiers = item.get('common_identifiers') or {}
         cves = identifiers.get('CVE', []) if isinstance(identifiers, dict) else []
         cve = ', '.join(str(x.get('name')) for x in cves if isinstance(x, dict) and x.get('name'))
+        try:
+            rating = plextrac_scoring(item)
+        except ImportValidationError as exc:
+            raise ImportValidationError(f'PlexTrac finding {i}: {exc}') from exc
         timestamp = _when(item.get('createdAt'))
         for raw_name, asset_data in entries:
             # reference implementation splits comma-separated asset values and strips URLs to
@@ -261,6 +266,9 @@ def parse_plextrac_export(data: bytes) -> list[FindingInput]:
                     'exhibits': item.get('exhibits') or [],
                     'asset_ports': ports,
                     'source_fields': item.get('fields') or {},
+                    'normalized_source_scoring': {k: item.get(k) for k in ('cvss_score', 'cvss_version', 'cvss_vector') if k in item},
+                    'risk_score': item.get('risk_score'),
+                    'common_identifiers': item.get('common_identifiers'),
                     'cve': cves,
                 }
                 evidence = asset_data.get('evidence') or item.get('evidence') or ''
@@ -268,7 +276,7 @@ def parse_plextrac_export(data: bytes) -> list[FindingInput]:
                     if len(records) >= MAX_ROWS:
                         raise ImportValidationError('PlexTrac exceeds 10,000 asset observations')
                     records.append(FindingInput(
-                        asset=host, title=title[:300], severity=severity,
+                        asset=host, title=title[:300], severity=severity, reported_severity=severity, scoring=rating,
                         plugin_id=_md5(title), description=_text(item.get('description')),
                         remediation=_text(item.get('recommendations') or item.get('recommendation')),
                         evidence=_text(evidence), owner=_text(asset_data.get('assignedTo') or item.get('assignedTo'), 160),
@@ -292,11 +300,14 @@ def parse_consultant_csv(data: bytes) -> list[FindingInput]:
         if row[0].lower().strip() in {'finding', 'title', 'name'}:
             continue
         severity = normalize_severity(row[3], 'sec1_csv')
+        rating = scoring([(row[10] if len(row) > 10 else None, row[11] if len(row) > 11 else None,
+                           row[12] if len(row) > 12 else None, 'Sec-1 normalized appended score')],
+                         row[13] if len(row) > 13 else None)
         for asset in row[5].split(','):
             if not asset.strip():
                 continue
             host, path, port, proto = _plain_asset(asset)
-            parsed.append(FindingInput(asset=host, title=row[0][:300], severity=severity,
+            parsed.append(FindingInput(asset=host, title=row[0][:300], severity=severity, reported_severity=severity, scoring=rating,
                 plugin_id=_md5(row[0]), description=_text(row[6]),
                 remediation=(row[7] + '\n\n' + row[8]).strip()[:10000],
                 evidence=row[9][:10000] if len(row) > 9 else '', path=path, port=port, protocol=proto,
@@ -321,11 +332,14 @@ def parse_legacy_consultant_csv(data: bytes) -> list[FindingInput]:
         if row[1].strip().lower() in {'finding', 'title', 'finding name'}:
             continue
         severity = normalize_severity(row[4].split('/')[0], 'old_sec1_csv')
+        rating = scoring([(row[8] if len(row) > 8 else None, row[9] if len(row) > 9 else None,
+                           row[10] if len(row) > 10 else None, 'Legacy normalized appended score')],
+                         row[11] if len(row) > 11 else None)
         for raw_asset in row[7].split(','):
             if not raw_asset.strip():
                 continue
             host, path, port, proto = _plain_asset(raw_asset)
-            parsed.append(FindingInput(asset=host, title=row[1][:300], severity=severity,
+            parsed.append(FindingInput(asset=host, title=row[1][:300], severity=severity, reported_severity=severity, scoring=rating,
                 plugin_id=_md5(row[1]), description=_text(row[5]),
                 remediation=_text(row[6]), path=path, port=port, protocol=proto,
                 source_metadata={'legacy_source':'old_sec1'}))
@@ -367,7 +381,7 @@ def parse_tenable_export(data: bytes) -> list[FindingInput]:
             raise ImportValidationError(f'Tenable row {idx}: invalid nested fields')
         raw_id = str(plugin.get('id') or '').strip()
         if not raw_id:
-            continue  # Existing mapping rule: no identity without a plugin ID
+            raise ImportValidationError(f'Tenable row {idx}: plugin ID is required')
         ips = asset.get('ipv4') or asset.get('ip') or asset.get('fqdn') or asset.get('hostname')
         if isinstance(ips, list): ips = ips[0] if ips else ''
         if not ips:
@@ -378,6 +392,10 @@ def parse_tenable_export(data: bytes) -> list[FindingInput]:
         if isinstance(severity_raw, int):
             severity_raw = {'0':'Informational','1':'Low','2':'Medium','3':'High','4':'Critical'}.get(str(severity_raw),str(severity_raw))
         severity = normalize_severity(severity_raw, 'tenable_json')
+        try:
+            rating = tenable_scoring(plugin)
+        except ImportValidationError as exc:
+            raise ImportValidationError(f'Tenable row {idx}: {exc}') from exc
         raw_cves = plugin.get('cve') or []
         time_values = [_when(row.get(k)) for k in ('first_found','indexed','indexed_at','last_found')]
         detected_at = min((t for t in time_values if t is not None), default=None)
@@ -389,6 +407,8 @@ def parse_tenable_export(data: bytes) -> list[FindingInput]:
         meta = {
             'nessus_id': raw_id, 'exploit_available': plugin.get('exploit_available'),
             'cve': raw_cves,
+            'cwe': plugin.get('cwe'),
+            'source_scoring': {k: v for k, v in plugin.items() if k.startswith('cvss')},
             'hostname': asset.get('fqdn') or asset.get('hostname') or asset.get('netbios_name'),
             'asset_uuid': asset.get('uuid'), 'tags': asset.get('tags', []),
             'first_found': row.get('first_found'), 'indexed': row.get('indexed'),
@@ -399,7 +419,7 @@ def parse_tenable_export(data: bytes) -> list[FindingInput]:
         port, protocol = str(service.get('port') or ''), str(service.get('protocol') or '')
         output.append(FindingInput(
             asset=normalize_asset(str(ips)), title=_text(plugin.get('name') or f'Tenable plugin {raw_id}',300),
-            severity=severity, plugin_id=_md5(raw_id), description=_text(plugin.get('description')),
+            severity=severity, reported_severity=severity, scoring=rating, plugin_id=_md5(raw_id), description=_text(plugin.get('description')),
             remediation=solution, evidence=_text(row.get('output')),
             cve=normalize_cves(raw_cves), port=port[:20], protocol=protocol[:20], detected_at=detected_at,
             source_metadata=meta,
@@ -449,14 +469,17 @@ def parse_nessus_html_report(data: bytes) -> list[FindingInput]:
             next_node = label.find_next_sibling()
             if next_node:
                 data_fields[label.get_text(' ', strip=True)] = next_node.get_text(' ', strip=True)
-        severity = normalize_severity(data_fields.get('Risk Factor', 'Informational'), 'nessus_html')
+        severity = normalize_severity(data_fields.get('Risk Factor'), 'nessus_html')
+        from app.importers import ALIASES, normalize_header
+        normalized = {normalize_header(key): value for key, value in data_fields.items()}
+        rating = csv_scoring(lambda key: next((normalized[name] for name in ALIASES[key] if name in normalized), ''))
         output = data_fields.get('Plugin Output', '')
         service = re.search(r'\b(tcp|udp|icmp)/(\d+)(?:/[^\s]+)?',output,re.I)
         port, protocol = (service.group(2),service.group(1).lower()) if service else ('','')
         description = data_fields.get('Description') or data_fields.get('Synopsis') or ''
         evidence = output or data_fields.get('Synopsis') or ''
         rows.append(FindingInput(asset=normalize_asset(hostname),title=name[:300],
-            plugin_id=pid,severity=severity,description=_text(description),
+            plugin_id=pid,severity=severity,reported_severity=severity,scoring=rating,description=_text(description),
             remediation=_text(data_fields.get('Solution')),evidence=_text(evidence),
             port=port,protocol=protocol,
             cve=normalize_cves(data_fields.get('CVE') or data_fields.get('CVE ID')),

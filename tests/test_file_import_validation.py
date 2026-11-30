@@ -62,14 +62,14 @@ def test_nessus_and_pentest_multiline_fields():
     [{"number": 443, "protocol": "unknown"}],
 ])
 def test_plextrac_invalid_service(ports):
-    raw = {"flaws_array": [{"title": "Synthetic check", "severity": "Low",
+    raw = {"flaws_array": [{"title": "Synthetic check", "severity": "Low", "cvss_score": 3.1,
            "affected_assets": [[1, {"asset": "192.0.2.10", "ports": ports}]]}]}
     with pytest.raises(ImportValidationError):
         parse_source(json.dumps(raw).encode(), "plextrac_json")
 
 
 def test_plextrac_duplicate_services_and_explicit_endpoint():
-    raw = {"flaws_array": [{"title": "Synthetic check", "severity": "Low",
+    raw = {"flaws_array": [{"title": "Synthetic check", "severity": "Low", "cvss_score": 3.1,
            "affected_assets": [
                [1, {"asset": "192.0.2.10 (tcp 443; 443)",
                     "ports": [[1, {"number": 443, "protocol": "TCP"}]]}],

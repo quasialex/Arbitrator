@@ -13,6 +13,7 @@ from app.importers import (
 from app.models import Asset, Vulnerability, Finding, Owner, ImportBatch, Observation, GovernanceDecision, Engagement, Assessment, ObservationSourceMetadata, utcnow
 from app.classification import classify_asset, address_fields_from_source
 from app.routing import route_finding
+from app.scoring import score_columns, metadata_with_scoring
 
 
 @dataclass
@@ -138,6 +139,7 @@ def import_findings(session: Session, data: bytes, filename: str, source: str,
             if finding is None:
                 finding = Finding(fingerprint=fingerprint, asset_id=asset.id,
                                   vulnerability_id=vuln.id, severity=record.severity,
+                                  **score_columns(record),
                                   location=record.location,
                                   first_seen=record.detected_at or utcnow(),
                                   last_seen=record.detected_at or utcnow())
@@ -151,14 +153,20 @@ def import_findings(session: Session, data: bytes, filename: str, source: str,
                 finding.first_seen = min(finding.first_seen, current)
                 finding.last_seen = max(finding.last_seen, current)
                 stats.reobserved += 1
+                # The summary describes the latest imported observation, not a verified retest.
+                finding.severity = record.severity
+                for field, value in score_columns(record).items():
+                    setattr(finding, field, value)
             observation = Observation(finding_id=finding.id, batch_id=batch.id,
                 row_hash=row_hash, evidence=record.evidence,
+                **score_columns(record),
                 detected_at=record.detected_at or utcnow())
             session.add(observation)
-            if record.source_metadata:
+            metadata = metadata_with_scoring(record)
+            if metadata:
                 session.flush()
                 session.add(ObservationSourceMetadata(observation_id=observation.id,
-                    source_data=json.dumps(record.source_metadata, ensure_ascii=False, default=str)))
+                    source_data=json.dumps(metadata, ensure_ascii=False, default=str)))
             stats.observations_created += 1
         session.commit()
     except Exception:

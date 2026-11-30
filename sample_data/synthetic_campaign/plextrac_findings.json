@@ -20,6 +20,24 @@
           "locationUrl": "/v1/records",
           "evidence": "Synthetic response from second tenant"
         }
+      },
+      "fields": {
+        "scores": {
+          "cvss3": {
+            "type": "cvss3",
+            "label": "CVSS v3.1 Base Score",
+            "value": "9.8",
+            "calculation": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+          }
+        }
+      },
+      "common_identifiers": {
+        "CWE": [
+          {
+            "name": "CWE-639",
+            "id": 639
+          }
+        ]
       }
     },
     {
@@ -33,6 +51,16 @@
         "asset-sso": {
           "asset": "sso01.atlas.example.test",
           "evidence": "Synthetic admin role retains excessive permission"
+        }
+      },
+      "fields": {
+        "scores": {
+          "cvss3": {
+            "type": "cvss3",
+            "label": "CVSS v3.1 Base Score",
+            "value": "8.1",
+            "calculation": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N"
+          }
         }
       }
     },
@@ -51,6 +79,16 @@
         "asset-web02": {
           "asset": "web02.atlas.example.test",
           "evidence": "Header absent"
+        }
+      },
+      "fields": {
+        "scores": {
+          "cvss3": {
+            "type": "cvss3",
+            "label": "CVSS v3.1 Base Score",
+            "value": "3.1",
+            "calculation": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:L/I:N/A:N"
+          }
         }
       }
     }

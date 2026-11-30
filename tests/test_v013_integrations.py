@@ -63,7 +63,7 @@ def test_tenable_async_chunk_export_nonsequential_and_filtered(db_session,demo_a
         if req.url.path.endswith('/status'):
             return httpx.Response(200,json={'status':'FINISHED','chunks_available':[8,2]})
         return httpx.Response(200,json=[{
-            'asset':{'ipv4':'192.0.2.8'},'plugin':{'id':123,'name':'Weak header','risk_factor':'Info'},
+            'asset':{'ipv4':'192.0.2.8'},'plugin':{'id':123,'name':'Weak header','risk_factor':'Info','cvss3_base_score':0.0},
             'last_seen':'2026-10-12T00:00:00Z'}])
     with httpx.Client(base_url='https://cloud.tenable.com',transport=httpx.MockTransport(handler)) as c:
         result=export_tenable_vulnerabilities(db_session,demo_account.id,days=60,
@@ -151,7 +151,7 @@ def test_servicenow_requires_responsible_team_mapping(db_session,demo_account,de
 
 def test_unified_generic_import_supports_consultant_csv():
     import csv,io
-    row=['SQL injection','x','x','High','x','web01.example.test','desc','rec','verify','img']
+    row=['SQL injection','x','x','High','x','web01.example.test','desc','rec','verify','img','8.1','3.1']
     buf=io.StringIO();csv.writer(buf).writerow(row)
     parsed=parse_source(buf.getvalue().encode(),'generic_csv')
     assert len(parsed)==1

@@ -14,7 +14,7 @@ def test_ip_and_hostname_are_independent_evidence(db_session):
     assert address_fields_from_source('web01.example.test') == ('web01.example.test', None)
     assert service_code_from_identifier('web01.example.test') is None
     a = create_assessment(db_session, 'Research', 'Infrastructure')
-    import_findings(db_session, b'asset,title,severity\n192.0.2.10,TLS disabled,High\nweb01.example.test,Weak cookie,Medium\n', 'test.csv', 'generic_csv', a.id)
+    import_findings(db_session, b'CVSS Score,CVSS Version,asset,title,severity\n8.1,3.1,192.0.2.10,TLS disabled,High\n5.3,3.1,web01.example.test,Weak cookie,Medium\n', 'test.csv', 'generic_csv', a.id)
     ip = db_session.scalar(select(Asset).where(Asset.identity_key == '192.0.2.10'))
     web = db_session.scalar(select(Asset).where(Asset.identity_key == 'web01.example.test'))
     assert ip.ip_address == '192.0.2.10' and ip.hostname is None and ip.service_code is None
@@ -23,7 +23,7 @@ def test_ip_and_hostname_are_independent_evidence(db_session):
 
 def test_manual_enrichment_does_not_merge_asset_identities(db_session):
     a = create_assessment(db_session,'Research','Infrastructure')
-    import_findings(db_session, b'asset,title,severity\n192.0.2.10,Header,High\n', 'test.csv', 'generic_csv', a.id)
+    import_findings(db_session, b'CVSS Score,CVSS Version,asset,title,severity\n8.1,3.1,192.0.2.10,Header,High\n', 'test.csv', 'generic_csv', a.id)
     asset = db_session.scalar(select(Asset))
     edit_asset(db_session,asset.id,asset.display_name,'Review required',[],service_code='ADM001',
                hostname='admin.example.test',ip_address='192.0.2.10')

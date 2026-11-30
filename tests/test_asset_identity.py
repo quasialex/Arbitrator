@@ -14,8 +14,8 @@ from test_v06_auth import web, login_as
 
 
 def seed(session):
-    import_findings(session, b"Host,Name,Risk,Plugin ID,CVE,Port,Protocol\n"
-                    b"192.0.2.10,Synthetic scanner issue,High,100,CVE-2026-12345,443,tcp\n",
+    import_findings(session, b"CVSS Score,CVSS Version,Host,Name,Risk,Plugin ID,CVE,Port,Protocol\n"
+                    b"8.1,3.1,192.0.2.10,Synthetic scanner issue,High,100,CVE-2026-12345,443,tcp\n",
                     "synthetic.csv", "nessus_csv")
     nuclei = {"template-id": "synthetic", "host": "web.example.test",
               "matched-at": "web.example.test:443", "type": "tcp", "ip": "192.0.2.10",
@@ -82,7 +82,7 @@ def test_tenable_uuid_is_a_hint_only(db_session):
     raw = []
     for ip in ("192.0.2.20", "192.0.2.21"):
         raw.append({"asset": {"ipv4": ip, "uuid": "11111111-2222-3333-4444-555555555555"},
-                    "plugin": {"id": 100, "name": "Inventory", "risk_factor": "Low"}})
+                    "plugin": {"id": 100, "name": "Inventory", "risk_factor": "Low", "cvss3_base_score": 3.1}})
     import_findings(db_session, json.dumps(raw).encode(), "synthetic.json", "tenable_json")
     a, b = db_session.scalars(select(Asset).order_by(Asset.id)).all()
     [candidate] = identity_candidates(db_session, a)
@@ -198,7 +198,7 @@ def test_reconciliation_forms_have_scoped_vertical_resize_and_bounded_grid():
     assert ".asset-reconciliation .upload-form textarea {width:100%;max-width:100%;box-sizing:border-box;resize:vertical;}" in css
 
 def test_import_classifies_private_address_ranges_and_special_use(db_session):
-    data = b"asset,title,severity\n10.0.0.1,Example,High\n172.16.0.1,Example,High\n192.168.0.1,Example,High\nfd00::1,Example,High\n192.0.2.13,Example,High\n2001:db8::1,Example,High\n"
+    data = b"CVSS Score,CVSS Version,asset,title,severity\n8.1,3.1,10.0.0.1,Example,High\n8.1,3.1,172.16.0.1,Example,High\n8.1,3.1,192.168.0.1,Example,High\n8.1,3.1,fd00::1,Example,High\n8.1,3.1,192.0.2.13,Example,High\n8.1,3.1,2001:db8::1,Example,High\n"
     import_findings(db_session, data, "address-spaces.csv", "generic_csv")
     exposures = {asset.identity_key: asset.exposure for asset in db_session.scalars(select(Asset))}
     assert exposures == {
@@ -209,8 +209,8 @@ def test_import_classifies_private_address_ranges_and_special_use(db_session):
 
 def test_logical_exposure_uses_private_ip_evidence_but_preserves_conflicts(db_session):
     from app.asset_identity import logical_assets
-    import_findings(db_session, b"asset,title,severity\ninternal.example.test,Example,High\n"
-                    b"10.0.0.1,Example,High\n192.0.2.13,Example,High\n8.8.8.8,Example,High\n",
+    import_findings(db_session, b"CVSS Score,CVSS Version,asset,title,severity\n8.1,3.1,internal.example.test,Example,High\n"
+                    b"8.1,3.1,10.0.0.1,Example,High\n8.1,3.1,192.0.2.13,Example,High\n8.1,3.1,8.8.8.8,Example,High\n",
                     "addresses.csv", "generic_csv")
     assets = {a.identity_key: a for a in db_session.scalars(select(Asset))}
     host, private = assets["internal.example.test"], assets["10.0.0.1"]

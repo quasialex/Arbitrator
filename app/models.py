@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from sqlalchemy import (
-    ForeignKey, Integer, String, Text, DateTime, UniqueConstraint, Boolean,
+    ForeignKey, Integer, String, Text, DateTime, UniqueConstraint, Boolean, Float,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -121,6 +121,21 @@ class Finding(Base):
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), nullable=False)
     vulnerability_id: Mapped[int] = mapped_column(ForeignKey("vulnerabilities.id"), nullable=False)
     severity: Mapped[str] = mapped_column(String(20), nullable=False)
+    cvss_score: Mapped[float | None] = mapped_column(Float, index=True)
+    cvss_version: Mapped[str | None] = mapped_column(String(20))
+    cvss_vector: Mapped[str | None] = mapped_column(Text)
+    cwe: Mapped[str | None] = mapped_column(Text)
+    reported_severity: Mapped[str | None] = mapped_column(String(20))
+
+    @property
+    def cvss_severity(self):
+        from app.scoring import derived_severity
+        return derived_severity(self.cvss_score, self.cvss_version)
+
+    @property
+    def scoring_discrepancy(self):
+        return bool(self.reported_severity and self.cvss_severity and self.reported_severity != self.cvss_severity)
+
     # Exactly one responsible remediation team for a tracked asset-vulnerability finding.
     assigned_owner_id: Mapped[int | None] = mapped_column(ForeignKey("owners.id"))
     assigned_owner: Mapped[Owner | None] = relationship(back_populates="assigned_findings")
@@ -159,6 +174,12 @@ class Observation(Base):
     batch_id: Mapped[int] = mapped_column(ForeignKey("import_batches.id"), nullable=False)
     row_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     evidence: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    cvss_score: Mapped[float | None] = mapped_column(Float)
+    cvss_version: Mapped[str | None] = mapped_column(String(20))
+    cvss_vector: Mapped[str | None] = mapped_column(Text)
+    cwe: Mapped[str | None] = mapped_column(Text)
+    reported_severity: Mapped[str | None] = mapped_column(String(20))
+
     detected_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     finding: Mapped[Finding] = relationship(back_populates="observations")
     batch: Mapped[ImportBatch] = relationship(back_populates="observations")

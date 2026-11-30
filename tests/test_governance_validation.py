@@ -16,7 +16,7 @@ def scenario(web):
     client, factory = web
     with factory() as db:
         assessment = create_assessment(db, "Governance lab", "Synthetic baseline")
-        import_findings(db, b"asset,title,severity\nweb.example.test,Synthetic weak TLS,High\n",
+        import_findings(db, b"CVSS Score,CVSS Version,asset,title,severity\n8.1,3.1,web.example.test,Synthetic weak TLS,High\n",
                         "baseline.csv", "generic_csv", assessment.id)
         finding = db.scalar(select(Finding))
         team = create_team(db, "Platform Operations")
@@ -179,7 +179,7 @@ def test_latest_decision_supersedes_review_deadline_without_erasing_history(scen
         assert finding.status == "open"
         assert all(d.actor_user_id == ids["approver"] for d in decisions)
         followup = create_assessment(db, "Governance lab", "Synthetic retest")
-        result = import_findings(db, b"asset,title,severity\nweb.example.test,Synthetic weak TLS,High\n",
+        result = import_findings(db, b"CVSS Score,CVSS Version,asset,title,severity\n8.1,3.1,web.example.test,Synthetic weak TLS,High\n",
                                  "retest.csv", "generic_csv", followup.id)
         assert result.reobserved == 1
         assert finding.workflow_state == "remediation_requested"
