@@ -32,7 +32,7 @@
             {% set output = observation.evidence or 'No additional evidence supplied.' %}
             <div class="evidence-observation{% if output|length > 38 or '\n' in output or '\r' in output %} evidence-wide{% endif %}" data-observation-id="{{ observation.id }}" title="Recorded {{ observation.detected_at.isoformat() }} UTC">
               <pre class="evidence">{{ output }}</pre>
-              {% if observation.cvss_score is not none or observation.reported_severity or observation.cwe %}<small>Reported: {{ observation.reported_severity or "Not supplied" }} · CVSS: {% if observation.cvss_score is not none %}{{ "%.1f"|format(observation.cvss_score) }} ({{ observation.cvss_version or "Unspecified" }}){% else %}Not supplied{% endif %}{% if observation.cwe %} · {{ observation.cwe }}{% endif %}</small>{% endif %}
+              {% if observation.cvss_score is not none or observation.reported_severity or observation.cwe %}<small>Reported: {{ observation.reported_severity or "Not supplied" }} · CVSS: {% if observation.cvss_score is not none %}{{ "%.1f"|format(observation.cvss_score) }} ({{ observation.cvss_version or "Unspecified" }}){% else %}Not supplied{% endif %}{% if observation.cwe %} · {{ observation.cwe }}{% endif %}</small>{% if observation.cvss_vector %}<small class="muted-line" style="overflow-wrap:anywhere">{{ observation.cvss_vector }}</small>{% endif %}{% endif %}
             </div>
             {% endfor %}
           </div>
