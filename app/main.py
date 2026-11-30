@@ -166,7 +166,7 @@ def ordered(stmt, sort: str, direction: str, allowed: dict, default_key: str = "
     return stmt, {"key": key, "direction": dir_value}
 
 SEVERITY_RANK = case((Finding.severity=="Critical",4),(Finding.severity=="High",3),
-                     (Finding.severity=="Medium",2),(Finding.severity=="Low",1),else_=0)
+                     (Finding.severity=="Medium",2),(Finding.severity=="Low",1),(Finding.severity=="Informational",0),else_=-1)
 
 def teams(session: Session):
     return session.scalars(select(Owner).order_by(Owner.name)).all()
