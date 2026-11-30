@@ -16,7 +16,7 @@ from app.models import Base, Finding, Vulnerability, UserAccount
 from app.asset_identity import review_identity
 from app.services import create_assessment, import_findings
 
-FIELDS = ('Asset', 'Finding', 'Severity', 'Plugin ID', 'CVE', 'Port', 'Protocol')
+FIELDS = ('Asset', 'Finding', 'Severity', 'Plugin ID', 'CVE', 'Port', 'Protocol', 'CVSS Score', 'CVSS Version')
 
 
 def generate_fixtures(size: int) -> tuple[bytes, bytes, list[dict]]:
@@ -37,12 +37,12 @@ def generate_fixtures(size: int) -> tuple[bytes, bytes, list[dict]]:
         asset = f'node{i:04d}.example.test'
         cve = f'CVE-2026-{10000+i}'
         title = f'Synthetic service security issue {i:04d}'
-        source_a.append([asset, title, 'High', f'a-{i:04d}', cve, '443', 'tcp'])
+        source_a.append([asset, title, 'High', f'a-{i:04d}', cve, '443', 'tcp', '8.1', '3.1'])
         peer_asset = f'alias-node{i:04d}.example.test' if kind == 'asset_alias' else asset
         peer_cve = f'CVE-2026-{30000+i}' if kind == 'unrelated' else cve
         peer_title = f'Unrelated synthetic finding {i:04d}' if kind == 'unrelated' else title
         peer_port = '8443' if kind == 'different_service' else '443'
-        source_b.append([peer_asset, peer_title, 'High', f'b-{i:04d}', peer_cve, peer_port, 'tcp'])
+        source_b.append([peer_asset, peer_title, 'High', f'b-{i:04d}', peer_cve, peer_port, 'tcp', '8.1', '3.1'])
         cases.append({'baseline_plugin': f'plugin:a-{i:04d}',
                       'candidate_plugin': f'plugin:b-{i:04d}', 'case': kind,
                       'same_underlying_issue': kind in {'true_match', 'asset_alias'}})
