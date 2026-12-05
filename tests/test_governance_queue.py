@@ -171,6 +171,8 @@ def test_queue_return_and_task_specific_assignee_filter(scenario):
     html = BeautifulSoup(client.get("/work-items/new").text, "html.parser")
     assert html.select_one('select[name="assignee"] option[selected]')["value"] == "queue"
     assert not html.select_one(f'option[value="user:{ids["viewer"]}"]')
+    assert not html.select('select[name="assignee"] option[value^="role:"]')
+    assert "risk_approval" not in html.select_one(f'option[value="user:{ids["analyst"]}"]')["data-kinds"].split()
     approval = html.select_one(f'option[value="user:{ids["approver"]}"]')
     assert approval["data-kinds"] == "risk_approval"
     path, _ = _new_queue_request(client, ids, assignee=f"user:{ids['approver']}")
@@ -217,3 +219,99 @@ def test_stale_competing_approval_cannot_create_second_decision(tmp_path):
             assert verify.get(GovernanceWorkItem, item_id).status == "approved"
     finally:
         engine.dispose()
+
+
+def test_role_assignment_rejected_at_http_and_service_boundaries(scenario):
+    client, factory, ids = scenario
+    token = login_as(client, "admin")
+    role_target = f"role:{ids['approval_role']}"
+    data = {"csrf_token": token, "finding_id": ids["finding"], "kind": "risk_approval",
+            "title": "Invalid role assignment", "description": "Synthetic request",
+            "due_date": future(), "assignee": role_target}
+    result = client.post("/work-items/create", data=data)
+    assert "role assignments are no longer supported" in result.text
+    with factory() as db:
+        assert db.scalar(select(GovernanceWorkItem)) is None
+        with pytest.raises(ValueError, match="role assignments are no longer supported"):
+            create_work_item(db, finding_id=ids["finding"], kind="risk_approval",
+                             title="Invalid role assignment", description="Synthetic request",
+                             due_date=future(), created_by_id=ids["admin"],
+                             assignee_user_id=None, assignee_role_id=ids["approval_role"])
+    path, _ = _new_queue_request(client, ids)
+    token = login_as(client, "admin")
+    page = BeautifulSoup(client.get(path).text, "html.parser")
+    assert not page.select('select[name="assignee"] option[value^="role:"]')
+    response = client.post(path + "/reassign", data={"csrf_token": token, "assignee": role_target,
+                           "due_date": future(), "note": "Attempt to assign a role"})
+    assert "role assignments are no longer supported" in response.text
+    with factory() as db:
+        item = db.scalar(select(GovernanceWorkItem))
+        with pytest.raises(ValueError, match="role assignments are no longer supported"):
+            reassign_work_item(db, item_id=item.id, actor_id=ids["admin"],
+                               assignee_user_id=None, assignee_role_id=ids["approval_role"],
+                               due_date=future(), note="Attempt to assign a role")
+        assert item.assignee_user_id is None and item.assignee_role_id is None
+        assert len(item.events) == 1
+
+
+@pytest.mark.parametrize("kind,username", [
+    ("risk_approval", "analyst"),
+    ("risk_approval", "viewer"),
+    ("escalation", "approver"),
+    ("remediation_review", "viewer"),
+])
+def test_direct_assignment_requires_task_specific_completion_authority(scenario, kind, username):
+    client, factory, ids = scenario
+    token = login_as(client, "admin")
+    response = client.post("/work-items/create", data={
+        "csrf_token": token, "finding_id": ids["finding"], "kind": kind,
+        "title": "Ineligible assignment", "description": "Synthetic request",
+        "due_date": future(), "assignee": f"user:{ids[username]}"})
+    assert "Selected user lacks the permission required for this task type" in response.text
+    with factory() as db:
+        assert db.scalar(select(GovernanceWorkItem)) is None
+
+
+def test_inactive_account_cannot_be_assigned(scenario):
+    client, factory, ids = scenario
+    with factory() as db:
+        db.get(UserAccount, ids["approver"]).is_active = False
+        db.commit()
+    token = login_as(client, "admin")
+    page = BeautifulSoup(client.get("/work-items/new").text, "html.parser")
+    assert not page.select_one(f'option[value="user:{ids["approver"]}"]')
+    response = client.post("/work-items/create", data={
+        "csrf_token": token, "finding_id": ids["finding"], "kind": "risk_approval",
+        "title": "Inactive account assignment", "description": "Synthetic request",
+        "due_date": future(), "assignee": f"user:{ids['approver']}"})
+    assert "Choose an active user" in response.text
+    with factory() as db:
+        assert db.scalar(select(GovernanceWorkItem)) is None
+
+
+def test_legacy_role_assignment_can_be_explicitly_returned_to_shared_queue(scenario):
+    client, factory, ids = scenario
+    path, _ = _new_queue_request(client, ids)
+    # Represent a pre-upgrade record, not a new permitted assignment.
+    with factory() as db:
+        item = db.scalar(select(GovernanceWorkItem))
+        item.assignee_role_id = ids["approval_role"]
+        db.commit()
+    login_as(client, "approver")
+    assert client.get(path).status_code == 200
+    token = login_as(client, "admin")
+    page = BeautifulSoup(client.get(path).text, "html.parser")
+    assert "Legacy role assignment" in page.get_text()
+    assert page.select_one('select[name="assignee"] option[selected][disabled]')
+    assert not page.select('select[name="assignee"] option[value^="role:"]')
+    response = client.post(path + "/reassign", data={"csrf_token": token, "assignee": "queue",
+                           "due_date": future(), "note": "Migrate legacy role responsibility"},
+                           follow_redirects=False)
+    assert response.status_code == 303
+    with factory() as db:
+        item = db.scalar(select(GovernanceWorkItem))
+        assert item.assignee_role_id is None and item.assignee_user_id is None
+        assert f"role:{ids['approval_role']}" in item.events[-1].note
+        assert "shared queue" in item.events[-1].note
+    login_as(client, "approver")
+    assert client.get(path).status_code == 403
