@@ -100,6 +100,7 @@ def allowed_work_statuses(session: Session, item: GovernanceWorkItem, actor_id: 
     actor = session.get(UserAccount, actor_id)
     if not actor or not actor.is_active:
         return set()
+    permissions = permissions & account_permissions(actor)
     manager = 'governance.tasks.manage' in permissions
     if 'governance.tasks.read' not in permissions or not (shared_queue_access(permissions) or task_assigned(session, item, actor_id)):
         return set()

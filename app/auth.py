@@ -9,7 +9,7 @@ import secrets
 from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
-from app.models import AccessRole, RolePermission, UserAccount, UserRole, LoginSession, GovernanceWorkItem, utcnow
+from app.models import AccessRole, RolePermission, UserAccount, UserRole, LoginSession, GovernanceWorkItem, GovernanceWorkEvent, utcnow
 
 PERMISSIONS = {
   'dashboard.read': 'View overview and summary metrics',
@@ -96,17 +96,25 @@ def seed_roles(session: Session) -> None:
             continue
         if {p.permission for p in role.permissions} != previous:
             continue
+        referenced = session.scalar(select(UserRole.id).where(UserRole.role_id == role.id).limit(1))
+        task = session.scalar(select(GovernanceWorkItem.id).where(GovernanceWorkItem.assignee_role_id == role.id).limit(1))
+        # Historical assignment changes retain role IDs in audit notes.
+        history = session.scalar(select(GovernanceWorkEvent.id).where(
+            GovernanceWorkEvent.event == 'reassigned',
+            GovernanceWorkEvent.note.contains(f'role:{role.id}')
+        ).limit(1))
+        used = bool(referenced or task or history)
         if name in {'Offensive Security Analyst', 'Offensive Security Manager'}:
             renamed = name.replace('Offensive ', '', 1)
             if renamed not in roles:
                 role.name = renamed
                 role.description = ROLE_DESCRIPTIONS[renamed]
+                if not used:
+                    role.permissions.extend(RolePermission(permission=p) for p in sorted(DEFAULT_ROLES[renamed] - previous))
         elif name in {'Governance Approver', 'Security Specialist'}:
             # Remove only unused, unmodified defaults. Retain every referenced
             # role as a configurable legacy role, including historical items.
-            referenced = session.scalar(select(UserRole.id).where(UserRole.role_id == role.id).limit(1))
-            task = session.scalar(select(GovernanceWorkItem.id).where(GovernanceWorkItem.assignee_role_id == role.id).limit(1))
-            if not referenced and not task:
+            if not used:
                 session.delete(role)
             else:
                 role.description = 'Retained legacy role; review permissions explicitly before consolidation'
@@ -114,6 +122,10 @@ def seed_roles(session: Session) -> None:
                     role.permissions.append(RolePermission(permission='governance.tasks.queue'))
         elif name in {'Governance Analyst', 'Governance Manager', 'Administrator'}:
             role.permissions.append(RolePermission(permission='governance.tasks.queue'))
+            if not used:
+                for grant in list(role.permissions):
+                    if grant.permission not in DEFAULT_ROLES[name]:
+                        role.permissions.remove(grant)
             role.description = ROLE_DESCRIPTIONS[name]
     session.commit()
 
