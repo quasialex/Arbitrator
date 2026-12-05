@@ -66,8 +66,7 @@ From the same repository directory and Compose project, retain the existing name
 ```bash
 export ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0
 export ARBITRATOR_PORT=8002
-podman compose stop
-podman compose rm -f arbitrator
+podman compose down
 git fetch origin
 git switch development
 git pull --ff-only origin development
@@ -78,7 +77,7 @@ podman compose ps
 curl -fsS http://127.0.0.1:8002/health
 ```
 
-If stopping/removing the old service fails, inspect the container and network state before proceeding; do not remove the volume. The smoke script uses independent temporary resources. On the persistent instance, sign in with the existing administrator and verify any previously loaded sample records. No new administrator initialization is required. Retain the smoke evidence outside source control.
+Podman Compose 1.5.0 does not implement the `rm` subcommand; use `down` without `-v` or remove the stopped container with native `podman rm <container-name>`. If teardown fails, inspect `podman ps -a` and kernel audit logs before proceeding; do not remove the volume. The smoke script uses independent temporary resources. On the persistent instance, sign in with the existing administrator and verify any previously loaded sample records. No new administrator initialization is required. Retain the smoke evidence outside source control.
 
 ## Run without Compose
 
