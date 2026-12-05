@@ -28,7 +28,6 @@ PERMISSIONS = {
   'routing.write': 'Create, edit and apply mapping rules',
   'governance.read': 'View governance queue and outcomes',
   'governance.approve': 'Record governance decisions',
-  'governance.directory': 'Manage decision-maker contacts and role catalog',
   'governance.tasks.read': 'View own requests and assigned work items',
   'governance.tasks.queue': 'Access the shared governance work queue',
   'governance.tasks.create': 'Create and route governance work items',
@@ -49,7 +48,7 @@ LEGACY_ROLES = {
  'Governance Approver': READ | {'governance.approve','governance.tasks.approve'},
  'Governance Manager': READ | {'governance.approve','findings.assign','teams.write','routing.write','governance.directory','governance.tasks.create','governance.tasks.manage','governance.tasks.resolve','governance.tasks.approve','integrations.manage'},
  'Business Representative': READ | {'governance.tasks.resolve'},
- 'Administrator': set(PERMISSIONS) - {'governance.tasks.queue'},
+ 'Administrator': (set(PERMISSIONS) - {'governance.tasks.queue'}) | {'governance.directory'},
 }
 # New installations have a smaller default catalog; custom roles remain editable.
 DEFAULT_ROLES = {
@@ -58,7 +57,7 @@ DEFAULT_ROLES = {
     'Security Manager': READ | {'assessments.write', 'imports.write', 'findings.assign', 'assets.write',
                                 'governance.tasks.create', 'governance.tasks.resolve', 'integrations.manage'},
     'Governance Analyst': READ | {'governance.tasks.queue', 'governance.tasks.create', 'governance.tasks.resolve'},
-    'Governance Manager': LEGACY_ROLES['Governance Manager'] | {'governance.tasks.queue'},
+    'Governance Manager': (LEGACY_ROLES['Governance Manager'] - {'governance.directory'}) | {'governance.tasks.queue'},
     'Business Representative': READ | {'governance.tasks.resolve'},
     'Administrator': set(PERMISSIONS),
 }
@@ -127,6 +126,13 @@ def seed_roles(session: Session) -> None:
                     if grant.permission not in DEFAULT_ROLES[name]:
                         role.permissions.remove(grant)
             role.description = ROLE_DESCRIPTIONS[name]
+    # Retired directory authority must not survive as a configurable permission.
+    for role in roles.values():
+        if role in session.deleted:
+            continue
+        for grant in list(role.permissions):
+            if grant.permission == 'governance.directory':
+                role.permissions.remove(grant)
     session.commit()
 
 
@@ -178,7 +184,7 @@ def login(session: Session, username: str, password: str) -> str | None:
         return None
     user=session.scalar(select(UserAccount).where(UserAccount.username==username.strip().lower()))
     now=utcnow()
-    if not user or not user.is_active or (user.locked_until and user.locked_until>now):
+    if not user or not user.is_active or not user.login_provisioned or (user.locked_until and user.locked_until>now):
         verify_password(password, _DUMMY_HASH)
         return None
     if not verify_password(password,user.password_hash):
@@ -199,9 +205,9 @@ def resolve_session(session: Session, raw: str):
     record=session.scalar(select(LoginSession).where(LoginSession.token_hash==hashlib.sha256(raw.encode()).hexdigest())
                           .options(selectinload(LoginSession.user).selectinload(UserAccount.roles)
                                    .selectinload(UserRole.role).selectinload(AccessRole.permissions)))
-    if not record or record.expires_at<=utcnow() or not record.user.is_active: return None
+    if not record or record.expires_at<=utcnow() or not record.user.is_active or not record.user.login_provisioned: return None
     user=record.user
-    perms=set(PERMISSIONS) if user.is_superuser else {p.permission for link in user.roles for p in link.role.permissions}
+    perms=set(PERMISSIONS) if user.is_superuser else {p.permission for link in user.roles for p in link.role.permissions} & set(PERMISSIONS)
     return user, perms, record.csrf_token
 
 

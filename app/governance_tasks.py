@@ -46,7 +46,7 @@ def account_permissions(account):
     from app.auth import PERMISSIONS
     return set(PERMISSIONS) if account.is_superuser else {
         p.permission for link in account.roles for p in link.role.permissions
-    }
+    } & set(PERMISSIONS)
 
 
 def eligible_task_kinds(permissions):
@@ -90,7 +90,7 @@ def allowed_work_statuses(session: Session, item: GovernanceWorkItem, actor_id: 
                           permissions: set[str]) -> set[str]:
     """Single policy for the status form and the actual state transition."""
     actor = session.get(UserAccount, actor_id)
-    if not actor or not actor.is_active:
+    if not actor or not actor.is_active or not actor.login_provisioned:
         return set()
     permissions = permissions & account_permissions(actor)
     manager = 'governance.tasks.manage' in permissions
@@ -115,7 +115,7 @@ def create_work_item(session: Session, *, finding_id: int, kind: str, title: str
     if kind not in KINDS: raise ValueError("Select a valid work item type")
     if not session.get(Finding, finding_id): raise ValueError("Finding not found")
     creator = session.get(UserAccount, created_by_id)
-    if not creator or not creator.is_active: raise ValueError("Active creator required")
+    if not creator or not creator.is_active or not creator.login_provisioned: raise ValueError("Active provisioned creator required")
     if not {"governance.tasks.read", "governance.tasks.create"} <= account_permissions(creator):
         raise PermissionError("Cannot create work items")
     validate_assignment(session, kind, assignee_user_id, assignee_role_id)
@@ -180,7 +180,7 @@ def reassign_work_item(session:Session,*,item_id:int,actor_id:int,assignee_user_
     if not item: raise ValueError('Work item not found')
     if item.status not in OPEN_STATUSES: raise ValueError('Only open work items can be reassigned')
     actor = session.get(UserAccount, actor_id)
-    if not actor or not actor.is_active or 'governance.tasks.manage' not in account_permissions(actor):
+    if not actor or not actor.is_active or not actor.login_provisioned or 'governance.tasks.manage' not in account_permissions(actor):
         raise PermissionError('Manager permission required')
     validate_assignment(session, item.kind, assignee_user_id, assignee_role_id)
     try: due=datetime.strptime(due_date,'%Y-%m-%d')

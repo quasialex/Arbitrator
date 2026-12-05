@@ -40,7 +40,7 @@ The default SQLite database filename remains `assessment_v015.sqlite3` for upgra
 
 ## Explore sample data
 
-Open **Import center → Manage sample data** to load the fictional Atlas Labs campaign into an empty assessment workspace (6 assessments, 14 assets, 27 findings, 39 observations). Loading is opt-in, and existing workspaces are not overwritten.
+Open **Import center → Manage sample data** to load the fictional Atlas Labs campaign into an empty assessment workspace (6 assessments, 14 assets, 27 findings, 39 observations). Loading is opt-in, and existing workspaces are not overwritten. Three fictional users (Avery Morgan, Jordan Reid and Sam Taylor) are created under Accounts & permissions with narrowly scoped access roles and no usable password. They can receive eligible assignments; login requires explicit administrator provisioning.
 
 For a disposable test environment, specify a separate database before creating an administrator:
 

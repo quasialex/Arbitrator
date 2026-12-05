@@ -43,8 +43,7 @@ Each tracked finding references:
 An unassigned finding stays in triage. A remediation team can
 be selected by a global matching rule or analyst action.
 
-Remediation teams, governance decision makers and user access
-roles represent distinct responsibilities.
+Remediation teams own findings. User accounts hold individual governance responsibilities; access roles define their permissions.
 
 ## Assessment Data Flow
 
@@ -182,6 +181,10 @@ The Governance register (/governance) tracks finding-level ownership, triage and
 
 All overview statistics share the same tile component, full-card link behavior, centered typography, hover/focus treatment and responsive layout. A destination is linked only when the current account has its read permission. The historical Governance actions count links to /governance/actions, a paginated, read-only register of individual GovernanceDecision records (including superseded decisions), authorized by governance.read. This is separate from finding-level current outcomes and work-item status history. No schema or decision-authority change is introduced. Newly seeded sample work items already use two shared requests and one named administrator assignment; pre-existing role responsibility is preserved until an authorized explicit reassignment.
 
-### Legacy decision contacts versus access roles
+### Unified accounts and permissions
 
-The historical DecisionMaker and GovernanceRole records are contact-directory data, not access control. New interactive decisions record the authenticated UserAccount actor and require the relevant capability. Access roles under Accounts & permissions are the authoritative permission catalog. The older directory is explicitly labeled Legacy decision contacts and Contact role labels, retained for compatibility with historical decisions and contact maintenance. No database rows, role grants or legacy endpoints are removed in this interface clarification. Remediation teams remain distinct finding owners.
+Accounts & permissions is the single identity and role-management interface. The old decision contact and contact-label management pages and mutation endpoints are retired; administrator bookmarks redirect to the canonical user and role pages. The obsolete directory-management permission is removed without granting replacement account-management rights.
+
+The SQLite startup upgrade adds nullable `UserAccount.legacy_contact_id` (unique) and `GovernanceDecision.attributed_user_id` foreign keys. It creates one unprovisioned account per archived contact, preserving original contact records, decision IDs, rationales, dates and immutable `decided_by` snapshots. It does not merge identities based on name or email. General migrated contacts are disabled with descriptive access roles carrying no permissions. The known opt-in Atlas Labs identities receive narrowly scoped assignment roles and no usable password. A role-name collision never changes an existing access role. Legacy tables remain read-only compatibility evidence, not a second application directory.
+
+The fictional campaign loader creates Avery Morgan, Jordan Reid and Sam Taylor directly as assignment-only accounts and records sample decisions with attributed user IDs, not authenticated actor IDs. Assignment eligibility uses current access-role permissions. Unprovisioned users cannot log in, resolve sessions or execute governance actions. Explicit administrator password provisioning and active status are required for sign-in. New interactive decisions continue to record the actual authenticated actor; historic attribution is never presented as authentication.

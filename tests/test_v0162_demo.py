@@ -2,7 +2,7 @@
 from datetime import date
 from sqlalchemy import func, select
 from test_v06_auth import web, login_as
-from app.models import Assessment, Asset, Finding, Observation, GovernanceWorkItem, UserAccount, AccessRole
+from app.models import Assessment, Asset, Finding, Observation, GovernanceWorkItem, UserAccount, AccessRole, GovernanceDecision, DecisionMaker
 from app.services import create_assessment
 
 
@@ -37,8 +37,23 @@ def test_sample_campaign_can_be_loaded_from_browser_once(web):
         assert tasks["escalation"].due_at.date() < date.today()
         assert "Security Specialist" not in set(db.scalars(select(AccessRole.name)))
 
-        # Existing user accounts remain intact.
-        assert db.scalar(select(func.count()).select_from(UserAccount)) == 4
+        # Four existing accounts plus three explicit fictional users; no new legacy rows.
+        assert db.scalar(select(func.count()).select_from(UserAccount)) == 7
+        assert db.scalar(select(func.count()).select_from(DecisionMaker)) == 0
+        synthetic = {u.name: u for u in db.scalars(select(UserAccount)) if not u.login_provisioned}
+        assert set(synthetic) == {'Avery Morgan', 'Jordan Reid', 'Sam Taylor'}
+        assert all(u.is_active and not u.is_superuser for u in synthetic.values())
+        assert {u.name: {r.role.name for r in u.roles} for u in synthetic.values()} == {
+            'Avery Morgan': {'Security lead'}, 'Jordan Reid': {'Risk approver'},
+            'Sam Taylor': {'Business service representative'}}
+        decisions = db.scalars(select(GovernanceDecision)).all()
+        assert len(decisions) == 2
+        assert all(d.actor_user_id is None and d.decision_maker_id is None for d in decisions)
+        assert {d.attributed_user_id for d in decisions} == {synthetic['Avery Morgan'].id, synthetic['Jordan Reid'].id}
+    accounts = client.get('/admin/users').text
+    assert all(name in accounts for name in ('Avery Morgan', 'Jordan Reid', 'Sam Taylor'))
+    assert 'Assignment only' in accounts
+    assert 'Jordan Reid' in client.get('/work-items/new').text
     queue = client.get('/work-items?bucket=pending')
     assert queue.status_code == 200
     assert 'Review temporary risk exception' in queue.text

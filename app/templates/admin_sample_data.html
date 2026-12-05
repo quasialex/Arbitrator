@@ -8,7 +8,7 @@
 <section class="panel"><h2>Atlas Labs demonstration</h2>
 <p class="helper">A fictional multi-source campaign, including a baseline, retest and independent revalidation across two engagements.</p>
 <div class="demo-stat-grid"><div><strong>6</strong><span>Assessments</span></div><div><strong>14</strong><span>Assets</span></div><div><strong>27</strong><span>Findings</span></div><div><strong>39</strong><span>Observations</span></div></div>
-<p class="helper">Sample formats: generic penetration-test CSV, Nessus CSV, Nuclei JSONL and PlexTrac JSON. The campaign also includes remediation rules, governance decisions and work items.</p>
+<p class="helper">Sample formats: generic penetration-test CSV, Nessus CSV, Nuclei JSONL and PlexTrac JSON. The campaign also includes remediation rules, governance decisions, work items and three fictional assignment-only user accounts. These accounts have no password and cannot sign in until explicitly provisioned.</p>
 {% if status.can_load %}
 <form method="post" action="/admin/sample-data" class="demo-load-form"><input type="hidden" name="csrf_token" value="{{request.state.csrf_token}}"><button class="button primary" type="submit">Load sample campaign</button></form>
 {% elif status.existing_demo %}

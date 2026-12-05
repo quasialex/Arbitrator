@@ -14,7 +14,7 @@
       <div class="panel-top"><div><h2 id="work-assignment-title">Assignment</h2><p>Responsibility and task context</p></div></div>
       <dl class="work-facts">
         <div class="work-fact"><dt>Finding</dt><dd><a href="/findings/{{ item.finding_id }}" class="text-link">{{ item.finding.vulnerability.title }}</a></dd></div>
-        <div class="work-fact"><dt>Assigned to</dt><dd>{{ item.assignee_user.name if item.assignee_user else item.assignee_role.name if item.assignee_role else 'Shared governance queue' }}{% if item.assignee_role %} <span class="muted-line">Legacy role assignment</span>{% endif %}</dd></div>
+        <div class="work-fact"><dt>Assigned to</dt><dd>{{ item.assignee_user.name if item.assignee_user else item.assignee_role.name if item.assignee_role else 'Shared governance queue' }}{% if item.assignee_role %} <span class="muted-line">Legacy role assignment</span>{% elif item.assignee_user and not item.assignee_user.login_provisioned %}<span class="muted-line">Assignment only</span>{% endif %}</dd></div>
         <div class="work-fact"><dt>Created by</dt><dd>{{ item.created_by.name }}</dd></div>
         <div class="work-fact"><dt>Created on</dt><dd>{{ item.created_at.strftime('%d %b %Y, %H:%M') }} UTC</dd></div>
       </dl>
@@ -30,7 +30,7 @@
         <select id="work-assignee" name="assignee" required>
           {% if item.assignee_role_id or (item.assignee_user_id and item.assignee_user_id not in (users|map(attribute="id")|list)) %}<option value="" selected disabled>Choose new responsibility</option>{% endif %}
           <option value="queue" {% if not item.assignee_user_id and not item.assignee_role_id %}selected{% endif %}>Shared governance queue (no assignee)</option>
-          <optgroup label="Eligible users">{% for u in users %}<option value="user:{{ u.id }}" {% if item.assignee_user_id == u.id %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</optgroup>
+          <optgroup label="Eligible users">{% for u in users %}<option value="user:{{ u.id }}" {% if item.assignee_user_id == u.id %}selected{% endif %}>{{ u.name }}{% if not u.login_provisioned %} · assignment only{% endif %}</option>{% endfor %}</optgroup>
         </select>
         <label for="work-due-date">Due date</label>
         <input id="work-due-date" name="due_date" type="date" value="{{ item.due_at.strftime('%Y-%m-%d') }}" required>

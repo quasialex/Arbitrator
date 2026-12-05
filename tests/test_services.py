@@ -2,7 +2,8 @@ from pathlib import Path
 from sqlalchemy import select, func
 from app.models import Asset, Vulnerability, Finding, Observation, ImportBatch, Owner, GovernanceDecision
 from app.services import import_findings
-from app.workflows import record_decision, create_team, create_decision_maker, assign_finding
+from app.workflows import record_authenticated_decision, create_team, assign_finding
+from app.auth import create_user
 
 SAMPLES = Path(__file__).resolve().parents[1] / "sample_data"
 
@@ -64,10 +65,12 @@ def test_governance_decisions_append_and_do_not_close_finding(db_session):
     import_findings(db_session, raw, "01.csv", "generic_csv")
     f = db_session.scalar(select(Finding))
     team = create_team(db_session, "Web Team")
-    approver = create_decision_maker(db_session, "Morgan Demo", "Security lead")
+    approver = create_user(db_session, "morgan-demo", "Morgan Demo", "morgan@example.test",
+                           "test-governance-password", [], superuser=True)
     assign_finding(db_session, f.id, str(team.id))
-    record_decision(db_session, f.id, "defer", approver.id, "Pending approved change window", "2028-01-15")
-    record_decision(db_session, f.id, "request_remediation", approver.id, "Please schedule a remediation plan")
+    from datetime import date, timedelta
+    record_authenticated_decision(db_session, f.id, "defer", approver.id, "Pending approved change window", (date.today() + timedelta(days=30)).isoformat())
+    record_authenticated_decision(db_session, f.id, "request_remediation", approver.id, "Please schedule a remediation plan")
     assert count(db_session, GovernanceDecision) == 2
     assert db_session.get(Finding, f.id).status == "open"
     assert db_session.get(Finding, f.id).workflow_state == "remediation_requested"
