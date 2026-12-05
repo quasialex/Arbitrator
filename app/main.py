@@ -32,7 +32,7 @@ from app.auth import (COOKIE_NAME, PERMISSIONS, seed_roles, hash_password, verif
                       login, revoke_session, resolve_session, assign_roles, update_role)
 import secrets
 import json
-from app.governance_tasks import KINDS, OPEN_STATUSES, create_work_item, update_work_item, task_assigned, reassign_work_item, allowed_work_statuses
+from app.governance_tasks import KINDS, OPEN_STATUSES, create_work_item, update_work_item, task_assigned, reassign_work_item, allowed_work_statuses, shared_queue_access, can_view_work_item, parse_assignee
 from app.workflows import (edit_asset, assign_assets, assign_finding, create_team,
                            create_decision_maker, record_decision, record_authenticated_decision, update_team, update_decision_maker)
 
@@ -1276,29 +1276,30 @@ def work_item_scope(session: Session,user: UserAccount,permissions:set[str]):
 
 
 def work_queue_counts(session: Session, current: UserAccount, permissions: set[str]) -> dict:
-    """Manager counts cover the managed queue; other accounts see assigned tasks."""
+    """Shared queue counts include all requests; personal counts remain assignments."""
     assigned=work_item_scope(session,current,permissions)
     assigned_q=select(GovernanceWorkItem.id).where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
     counts={'mine':session.scalar(select(func.count()).select_from(assigned_q.subquery())),
         'overdue':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
            GovernanceWorkItem.status.in_(OPEN_STATUSES),GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time()),
-           *([] if 'governance.tasks.manage' in permissions else [assigned]))),
+           *([] if shared_queue_access(permissions) else [assigned]))),
         'pending':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-           GovernanceWorkItem.status.in_(OPEN_STATUSES),*([] if 'governance.tasks.manage' in permissions else [assigned]))),
+           GovernanceWorkItem.status.in_(OPEN_STATUSES),*([] if shared_queue_access(permissions) else [assigned]))),
         'approvals':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
            GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES),
-           *([] if 'governance.tasks.manage' in permissions else [assigned])))}
+           *([] if shared_queue_access(permissions) else [assigned])))}
     return counts
 
 
 @app.get('/work-items',response_class=HTMLResponse)
-def work_items_page(request: Request,bucket: str='mine',sort: str='due', direction: str='asc',
+def work_items_page(request: Request,bucket: str='',sort: str='due', direction: str='asc',
                     page_num: int=1,page_size: int=10,session:Session=Depends(get_session)):
     current=request.state.current_user; permissions=request.state.permissions
     if 'governance.tasks.read' not in permissions: raise HTTPException(403,'Missing work queue access')
     stmt=select(GovernanceWorkItem).options(joinedload(GovernanceWorkItem.finding).joinedload(Finding.vulnerability),
         joinedload(GovernanceWorkItem.assignee_user),joinedload(GovernanceWorkItem.assignee_role))
     assigned=work_item_scope(session,current,permissions)
+    if not bucket: bucket='pending' if shared_queue_access(permissions) else 'mine'
     if bucket=='mine': stmt=stmt.where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
     elif bucket=='created': stmt=stmt.where(GovernanceWorkItem.created_by_id==current.id)
     elif bucket=='overdue': stmt=stmt.where(GovernanceWorkItem.status.in_(OPEN_STATUSES),GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time()))
@@ -1306,7 +1307,7 @@ def work_items_page(request: Request,bucket: str='mine',sort: str='due', directi
     elif bucket=='approvals': stmt=stmt.where(GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES))
     elif bucket=='history': stmt=stmt.where(GovernanceWorkItem.status.not_in(OPEN_STATUSES))
     elif bucket not in {'all'}: bucket='mine';stmt=stmt.where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
-    if bucket in {'all','pending','overdue','history','approvals'} and 'governance.tasks.manage' not in permissions:
+    if bucket in {'all','pending','overdue','history','approvals'} and not shared_queue_access(permissions):
         stmt=stmt.where(assigned)
     stmt,sorting=ordered(stmt,sort,direction,{'id':GovernanceWorkItem.id,'due':GovernanceWorkItem.due_at,
         'status':GovernanceWorkItem.status,'type':GovernanceWorkItem.kind,
@@ -1333,14 +1334,11 @@ def new_work_item_page(request:Request,finding_id:int=0,session:Session=Depends(
 
 @app.post('/work-items/create',dependencies=[Depends(require_csrf)])
 def new_work_item(request:Request,finding_id:int=Form(...),kind:str=Form(...),title:str=Form(...),
-        description:str=Form(default=''),assignee:str=Form(...),due_date:str=Form(...),
+        description:str=Form(default=''),assignee:str=Form(default='queue'),due_date:str=Form(...),
         session:Session=Depends(get_session)):
     if 'governance.tasks.create' not in request.state.permissions: raise HTTPException(403,'Cannot create work items')
     try:
-        typ,number=assignee.split(':',1)
-        if typ not in {'user','role'} or not number.isdecimal(): raise ValueError()
-        uid=int(number) if typ=='user' else None
-        rid=int(number) if typ=='role' else None
+        uid,rid=parse_assignee(assignee)
     except ValueError:
         return redirect_to('/work-items/new',error='Choose a valid assignee')
     try:
@@ -1359,8 +1357,8 @@ def work_item_detail(item_id:int,request:Request,session:Session=Depends(get_ses
         selectinload(GovernanceWorkItem.events).joinedload(GovernanceWorkEvent.actor)))
     if not item: raise HTTPException(404,'Work item not found')
     perms=request.state.permissions;user=request.state.current_user
-    if 'governance.tasks.manage' not in perms and item.created_by_id != user.id and not task_assigned(session,item,user.id):
-        raise HTTPException(403,'Work item not assigned to you')
+    if not can_view_work_item(session,item,user.id,perms):
+        raise HTTPException(403,'Work item not available to you')
     return page(request,'work_item_detail.html',item=item,can_approve='governance.tasks.approve' in perms,
        can_resolve='governance.tasks.resolve' in perms,can_manage='governance.tasks.manage' in perms,
        allowed_statuses=allowed_work_statuses(session,item,user.id,perms),
@@ -1387,9 +1385,7 @@ def reassign_work_item_route(item_id:int,request:Request,assignee:str=Form(...),
                  due_date:str=Form(...),note:str=Form(...),session:Session=Depends(get_session)):
     if 'governance.tasks.manage' not in request.state.permissions: raise HTTPException(403,'Manager permission required')
     try:
-        typ,value=assignee.split(':',1)
-        if typ not in {'user','role'} or not value.isdecimal(): raise ValueError()
-        uid=int(value) if typ=='user' else None; rid=int(value) if typ=='role' else None
+        uid,rid=parse_assignee(assignee)
     except ValueError: return redirect_to(f'/work-items/{item_id}',error='Choose a valid assignee')
     try: reassign_work_item(session,item_id=item_id,actor_id=request.state.current_user.id,
               assignee_user_id=uid,assignee_role_id=rid,due_date=due_date,note=note)
