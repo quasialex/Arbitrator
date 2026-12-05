@@ -242,7 +242,9 @@ def test_bulk_stakeholders_do_not_assign_findings(db_session):
 def test_assessment_and_import_http_validation(web):
     client,factory = web
     token = login_as(client,"admin")
-    bad = client.post("/assessments",data={"csrf_token":token,"engagement_name":"","assessment_name":"Bad"},follow_redirects=False)
+    missing = client.post("/assessments",data={"csrf_token":token,"engagement_name":"","assessment_name":"Bad"},follow_redirects=False)
+    assert missing.status_code == 422
+    bad = client.post("/assessments",data={"csrf_token":token,"engagement_name":"Demo","assessment_name":"Bad","methodology":"Unsupported methodology"},follow_redirects=False)
     assert bad.status_code == 303 and "error=" in bad.headers["location"]
     assert client.get("/assessments/99999").status_code == 404
     assert client.get("/assets/99999").status_code == 404
@@ -271,8 +273,12 @@ def test_team_forms_and_scoped_routing_validation(web):
     with factory() as s:
         team = s.scalar(select(Owner).where(Owner.name=="Operations"))
         ident = team.id
-    assert "Remediation team updated" in post(f"/ownership/teams/{ident}",name="Operations updated",email="")
-    assert "error=" in post("/ownership/teams/99999",name="Unknown",email="")
+    assert "error=" in post(f"/ownership/teams/{ident}",name="Operations updated",email="")
+    assert "Remediation team updated" in post(f"/ownership/teams/{ident}",name="Operations updated",email="updated@example.test")
+    assert "error=" in post("/ownership/teams/99999",name="Unknown",email="unknown@example.test")
+    with factory() as s:
+        updated = s.get(Owner, ident)
+        assert (updated.name, updated.email) == ("Operations updated", "updated@example.test")
     for scope,pattern in [("bad","x"),("team","99999"),("hostname","["),("cidr","bad")]:
         assert "error=" in post("/ownership/routing/apply-scoped",scope=scope,pattern=pattern)
     assert "error=" in post("/assets/assign",owner_id=str(ident))
