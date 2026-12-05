@@ -43,7 +43,7 @@ def test_response_security_headers_on_public_and_protected_paths(web, path):
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["x-content-type-options"] == "nosniff"
     assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
-    assert response.headers["referrer-policy"] == "no-referrer"
+    assert response.headers["referrer-policy"] == ("same-origin" if path == "/login" else "no-referrer")
     if not path.startswith("/static/"):
         assert response.headers["cache-control"] == "no-store"
     assert "strict-transport-security" not in response.headers
@@ -53,6 +53,10 @@ def test_response_security_headers_on_public_and_protected_paths(web, path):
     {"Origin": "https://foreign.example.test"},
     {"Origin": "null"},
     {"Sec-Fetch-Site": "cross-site"},
+    {"Origin": "null", "Sec-Fetch-Site": "same-site"},
+    {"Origin": "null", "Sec-Fetch-Site": "cross-site"},
+    {"Origin": "https://foreign.example.test", "Sec-Fetch-Site": "same-origin"},
+    {"Sec-Fetch-Site": "same-site"},
 ])
 def test_cross_origin_login_is_rejected(web, headers):
     client, factory = web
@@ -190,3 +194,44 @@ def test_tenable_key_header_injection_rejected(db_session, key):
 def test_multicast_is_not_classified_as_public_unicast(address):
     from app.classification import classify_asset
     assert classify_asset(address)[0] == "Review required"
+
+
+@pytest.mark.parametrize("origin,site", [
+    ("matching", "same-origin"),
+    ("matching", None),
+    ("null", "same-origin"),
+    (None, "same-origin"),
+])
+def test_same_origin_browser_form_login_succeeds(web, origin, site):
+    client, factory = web
+    page = client.get("/login")
+    assert page.headers["referrer-policy"] == "same-origin"
+    assert 'action="/login"' in page.text
+    headers = {}
+    if origin is not None:
+        headers["Origin"] = str(client.base_url).rstrip("/") if origin == "matching" else origin
+    if site is not None:
+        headers["Sec-Fetch-Site"] = site
+    response = client.post("/login", headers=headers, data={
+        "username": "admin", "password": "this-is-only-a-test-admin-password"},
+        follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    assert client.get("/").status_code == 200
+    with factory() as db:
+        assert db.scalar(select(LoginSession)) is not None
+
+
+def test_failed_browser_login_keeps_retry_form_compatible(web):
+    client, _ = web
+    headers = {"Origin": str(client.base_url).rstrip("/"), "Sec-Fetch-Site": "same-origin"}
+    response = client.post("/login", headers=headers, data={
+        "username": "admin", "password": "incorrect-password"},
+        follow_redirects=False)
+    assert response.status_code == 200
+    assert "Invalid credentials" in response.text
+    assert response.headers["referrer-policy"] == "same-origin"
+    response = client.post("/login", headers=headers, data={
+        "username": "admin", "password": "this-is-only-a-test-admin-password"},
+        follow_redirects=False)
+    assert response.status_code == 303

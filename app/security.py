@@ -99,7 +99,9 @@ def add_security_headers(request, response):
     )
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Referrer-Policy"] = "no-referrer"
+    # HTML login form POSTs can have Origin: null under no-referrer.
+    # Same-origin still prevents external referrer disclosure.
+    response.headers["Referrer-Policy"] = "same-origin" if request.url.path == "/login" else "no-referrer"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if not request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-store"
@@ -112,9 +114,19 @@ def cross_origin_login(request):
     # Reject browser-initiated cross-origin login submissions. Existing
     # authenticated state-changing forms retain their per-session CSRF tokens.
     origin = request.headers.get("origin")
+    site = request.headers.get("sec-fetch-site")
     expected = f"{request.url.scheme}://{request.url.netloc}"
-    return (request.headers.get("sec-fetch-site") == "cross-site"
-            or (origin is not None and origin != expected))
+    # A same-site request from another origin is not a trusted login.
+    if site in {"cross-site", "same-site"}:
+        return True
+    # Privacy settings or a previously rendered no-referrer login page can
+    # serialize the form's origin as null. Require browser-controlled
+    # same-origin metadata in that case; never trust an opaque origin alone.
+    if origin == "null":
+        return site != "same-origin"
+    # A contradictory explicit Origin is never rescued by Fetch Metadata.
+    # Preserve compatibility with nonbrowser clients that send neither.
+    return origin is not None and origin != expected
 
 
 class RequestBodyLimit:

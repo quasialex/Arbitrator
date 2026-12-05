@@ -175,10 +175,23 @@ def test_v012_ui_profile_import_admin_connector_navigation(web,monkeypatch):
     assert 'Run Tenable export' not in html  # not configured yet
     assert client.get('/admin/connectors').status_code==200
     assert 'Organization integrations' in client.get('/admin/users').text
-    login_as(client,'viewer')
+    credentials = {'access_key':'akey123456', 'secret_key':'skey123456'}
+    # Authorized users still need a valid CSRF token.
+    assert client.post('/account/connectors/tenable',data=credentials,
+        follow_redirects=False).status_code==422
+    assert client.post('/account/connectors/tenable',data={**credentials, 'csrf_token':'invalid'},
+        follow_redirects=False).status_code==403
+    viewer_token=login_as(client,'viewer')
     assert client.get('/admin/connectors').status_code==403
-    assert client.post('/account/connectors/tenable',data={'access_key':'akey123456',
-        'secret_key':'skey123456'},follow_redirects=False).status_code==422 # CSRF mandatory
+    # Authorization now rejects a viewer before the form is parsed, even
+    # if the viewer supplies a valid CSRF token.
+    assert client.post('/account/connectors/tenable',data=credentials,
+        follow_redirects=False).status_code==403
+    assert client.post('/account/connectors/tenable',data={**credentials, 'csrf_token':viewer_token},
+        follow_redirects=False).status_code==403
+    with factory() as db:
+        from app.models import UserConnectorCredential
+        assert db.scalar(select(UserConnectorCredential)) is None
 
 
 def test_old_sec1_csv_positions_are_preserved():

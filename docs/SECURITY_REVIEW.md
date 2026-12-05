@@ -22,3 +22,9 @@ This is an incremental defensive code review of the capstone, not an independent
 - Audit resolved dependencies and pin a reproducible release environment, verify container runtime behavior, back up persistent data, test restore, and document HTTPS/proxy configuration. No claim that these are completed until evidence exists.
 - Concurrency and remote exactly-once behavior remain unproven. Do not equate passing tests with complete security assurance.
 
+
+## Regression corrections during PR #27
+
+CI run #84 failed during test collection due to malformed authentication source; commit 9bc8c56 repaired it. Run #85 executed 349 passing tests and one failing legacy assertion on both Python versions. The assertion expected missing-CSRF validation (422) for an unauthorized viewer, but the explicit route policy rejects the viewer before form parsing (403). The revised test separately checks missing/invalid CSRF for an authorized administrator, authorization denial with and without a valid viewer token, and absence of credential writes.
+
+Manual browser validation also exposed a legitimate login rejection. The WHATWG Fetch standard describes how referrer policy can cause HTML form submissions to serialize Origin as null (https://fetch.spec.whatwg.org/#append-a-request-origin-header). The login response now uses same-origin referrer policy; other application responses retain no-referrer. The guard accepts an opaque Origin only with browser-controlled same-origin Fetch Metadata, rejects same-site/cross-site submissions and contradictory explicit origins, and retains compatibility for nonbrowser clients with neither header. Header-based regression tests cover successful login and retry as well as denial cases. Browser retest and corrected CI are pending; header-based tests do not replace browser execution.
