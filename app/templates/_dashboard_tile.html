@@ -1,8 +1,8 @@
 {# A common dashboard tile. Use a real anchor only when the destination is authorized. #}
 {% macro metric_tile(label, value, href, allowed=true, note='', outcome=none) -%}
 {% if allowed %}<a class="metric metric-link dashboard-tile" href="{{ href }}">{% else %}<div class="metric dashboard-tile">{% endif %}
-  <div class="metric-label">{{ label|upper }}</div>
   <div class="metric-value"{% if outcome is not none %} data-outcome="{{ outcome }}"{% endif %}>{{ value }}</div>
+  <div class="metric-label">{{ label|upper }}</div>
   {% if note %}<div class="metric-note">{{ note }}</div>{% endif %}
 {% if allowed %}</a>{% else %}</div>{% endif %}
 {%- endmacro %}
