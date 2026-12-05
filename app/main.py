@@ -16,6 +16,7 @@ from sqlalchemy import select, func, or_, and_, case
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_session, init_db, SessionLocal
+from app.security import PUBLIC_ROUTES, ROUTE_PERMISSIONS, matched_route, add_security_headers, cross_origin_login
 from app.importers import ImportValidationError, MAX_UPLOAD_BYTES
 from app.connectors import (ConnectorError, has_tenable_credentials, save_tenable_credentials,
     delete_tenable_credentials, export_tenable_vulnerabilities, check_tenable_connection, check_servicenow_connection, connection_check, record_connection_check, clear_connection_check,
@@ -58,59 +59,34 @@ templates.env.globals["site_css_version"] = sha256(
 ).hexdigest()[:12]
 
 
-def required_permission(path: str, method: str) -> str | None:
-    """Fail-closed route policy: every nonpublic endpoint requires a listed permission."""
-    if path.startswith('/admin/'): return 'accounts.manage'
-    if path.startswith('/work-items'):
-        if method == 'GET' or path.endswith('/action'): return 'governance.tasks.read'
-        if path.endswith('/create'): return 'governance.tasks.create'
-        return 'governance.tasks.manage'
-    if path.startswith('/integrations'): return None
-    if path.startswith('/account/'): return None  # own profile requires sign-in, not dashboard permission
-    if path.startswith('/assessments'):
-        return 'assessments.write' if method != 'GET' else 'assessments.read'
-    if path.startswith('/imports'):
-        return 'imports.write' if method != 'GET' else 'imports.read'
-    if path.startswith('/observations'): return 'observations.read'
-    if path.startswith('/assets'):
-        return 'assets.write' if method != 'GET' else 'assets.read'
-    if path.startswith('/findings'):
-        if method == 'GET': return 'findings.read'
-        if path.endswith('/decisions'): return 'governance.approve'
-        return 'findings.assign'
-    if path.startswith('/governance'): return 'governance.read'
-    if path.startswith('/ownership/routing'):
-        return 'routing.write' if method != 'GET' else 'routing.read'
-    if path.startswith('/ownership/teams'):
-        return 'teams.write' if method != 'GET' else 'teams.read'
-    if path.startswith('/ownership/approvers') or path.startswith('/ownership/roles'):
-        return 'governance.directory'
-    if path.startswith('/ownership'): return 'teams.read'
-    if path == '/': return 'dashboard.read'
-    return None  # unknown paths fall through to 404
+@app.middleware('http')
+async def verify_identity(request: Request, call_next):
+    route = matched_route(request)
+    if route in PUBLIC_ROUTES or request.url.path.startswith('/static/'):
+        return await call_next(request)
+    raw = request.cookies.get(COOKIE_NAME, '')
+    with SessionLocal() as db:
+        resolved = resolve_session(db, raw)
+        if not resolved:
+            if request.method == 'GET':
+                return RedirectResponse('/login', status_code=303)
+            return PlainTextResponse('Authentication required', status_code=401)
+        user, permissions, csrf = resolved
+        request.state.current_user = user
+        request.state.permissions = permissions
+        request.state.csrf_token = csrf
+    # Unmatched requests retain the router's 404/405. New matched routes
+    # without an explicit policy are denied, including for administrators.
+    if route is not None:
+        required = ROUTE_PERMISSIONS.get(route)
+        if required is None or (required and not permissions.intersection(required)):
+            return PlainTextResponse('Permission denied', status_code=403)
+    return await call_next(request)
 
 
 @app.middleware('http')
-async def verify_identity(request: Request, call_next):
-    path=request.url.path
-    if path in {'/login','/health'} or path.startswith('/static/'):
-        return await call_next(request)
-    raw=request.cookies.get(COOKIE_NAME,'')
-    with SessionLocal() as db:
-        resolved=resolve_session(db, raw)
-        if not resolved:
-            if request.method == 'GET': return RedirectResponse('/login',status_code=303)
-            return PlainTextResponse('Authentication required',status_code=401)
-        user,permissions,csrf=resolved
-        request.state.current_user=user
-        request.state.permissions=permissions
-        request.state.csrf_token=csrf
-    if path == '/logout' or path == '/account/password':
-        return await call_next(request)
-    permission=required_permission(path,request.method)
-    if permission and permission not in permissions:
-        return PlainTextResponse('Permission denied: '+permission,status_code=403)
-    return await call_next(request)
+async def protect_responses(request: Request, call_next):
+    return add_security_headers(request, await call_next(request))
 
 
 def require_csrf(request: Request, csrf_token: str = Form(...)):
@@ -899,6 +875,8 @@ def login_page(request: Request, error: str = ''):
 @app.post('/login')
 def login_form(request: Request, username: str = Form(...), password: str = Form(...),
                session: Session = Depends(get_session)):
+    if cross_origin_login(request):
+        raise HTTPException(403, 'Cross-origin login rejected')
     raw=login(session,username,password)
     if not raw:
         return page(request,'login.html',error='Invalid credentials or temporarily locked account')
