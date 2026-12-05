@@ -1,0 +1,21 @@
+services:
+  arbitrator:
+    image: ${ARBITRATOR_IMAGE:-ghcr.io/quasialex/arbitrator:0.20.0}
+    ports:
+      - "127.0.0.1:${ARBITRATOR_PORT:-8001}:8001"
+    environment:
+      ASSESSMENT_DB_URL: sqlite:////data/arbitrator.sqlite3
+      ARBITRATOR_CREDENTIAL_KEY: ${ARBITRATOR_CREDENTIAL_KEY:-}
+    volumes:
+      - arbitrator-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  arbitrator-data:

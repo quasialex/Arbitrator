@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.20.0 — Capstone release baseline
+
+Feature freeze: release packaging, documentation and defect correction only.
+
+- Unified governance identities under Accounts & permissions; retired independent contact and label management. Additive migration preserves historical attribution without inventing authenticated authorship.
+- Shared governance work queue, task-specific individual responsibility, granular access roles and consistent dashboard/register navigation.
+- Three fictional assignment-only accounts with no default passwords; explicit provisioning required for authentication.
+- Rootless-compatible OCI container, Compose configuration, persistent SQLite storage, container smoke tests, pinned runtime dependency constraints and tag-gated release publication to GitHub Container Registry.
+- Deployment, backup/restore, upgrade, rollback and release procedures; complete release notes and CI evidence.
+
+Validation status and immutable image digest are recorded by the release workflow for the actual tagged commit. The pre-packaging development baseline passed 381 tests on both Python 3.11 and 3.12, SQLite restore and dependency audit ([CI evidence](https://github.com/quasialex/Arbitrator/actions/runs/47542683309)). This does not substitute for validation of the release image. No independent security audit or live integration validation is claimed.
+
+
 ## v0.19.0 — Functional baseline (2026-11-29)
 
 Development preview for the MSIT capstone. Functional development is frozen for the subsequent security-hardening and deployment-validation phases; this is not a production-ready release.

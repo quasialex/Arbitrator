@@ -52,7 +52,7 @@ async def lifespan(_):
     yield
 
 
-app = FastAPI(title="Arbitrator", version="0.19.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Arbitrator", version="0.20.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 # Registered before the auth/response middleware: authorization runs before form parsing.
 app.add_middleware(RequestBodyLimit)
@@ -791,7 +791,7 @@ def governance_actions(request: Request, page_num: int = 1, page_size: int = 10,
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": "0.19.0"}
+    return {"status": "ok", "version": app.version}
 
 
 @app.get('/login', response_class=HTMLResponse)
