@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from sqlalchemy import (
-    ForeignKey, Integer, String, Text, DateTime, UniqueConstraint, Boolean,
+    ForeignKey, Integer, String, Text, DateTime, UniqueConstraint, Boolean, Float,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -51,7 +51,7 @@ class Owner(Base):
 
 
 class DecisionMaker(Base):
-    """Registered governance approver. Not automatically the remediation team owner."""
+    """Archived pre-account contact record; retained for historical foreign keys only."""
     __tablename__ = "decision_makers"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(160), nullable=False, unique=True)
@@ -121,6 +121,21 @@ class Finding(Base):
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), nullable=False)
     vulnerability_id: Mapped[int] = mapped_column(ForeignKey("vulnerabilities.id"), nullable=False)
     severity: Mapped[str] = mapped_column(String(20), nullable=False)
+    cvss_score: Mapped[float | None] = mapped_column(Float, index=True)
+    cvss_version: Mapped[str | None] = mapped_column(String(20))
+    cvss_vector: Mapped[str | None] = mapped_column(Text)
+    cwe: Mapped[str | None] = mapped_column(Text)
+    reported_severity: Mapped[str | None] = mapped_column(String(20))
+
+    @property
+    def cvss_severity(self):
+        from app.scoring import derived_severity
+        return derived_severity(self.cvss_score, self.cvss_version)
+
+    @property
+    def scoring_discrepancy(self):
+        return bool(self.reported_severity and self.cvss_severity and self.reported_severity != self.cvss_severity)
+
     # Exactly one responsible remediation team for a tracked asset-vulnerability finding.
     assigned_owner_id: Mapped[int | None] = mapped_column(ForeignKey("owners.id"))
     assigned_owner: Mapped[Owner | None] = relationship(back_populates="assigned_findings")
@@ -159,6 +174,12 @@ class Observation(Base):
     batch_id: Mapped[int] = mapped_column(ForeignKey("import_batches.id"), nullable=False)
     row_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     evidence: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    cvss_score: Mapped[float | None] = mapped_column(Float)
+    cvss_version: Mapped[str | None] = mapped_column(String(20))
+    cvss_vector: Mapped[str | None] = mapped_column(Text)
+    cwe: Mapped[str | None] = mapped_column(Text)
+    reported_severity: Mapped[str | None] = mapped_column(String(20))
+
     detected_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     finding: Mapped[Finding] = relationship(back_populates="observations")
     batch: Mapped[ImportBatch] = relationship(back_populates="observations")
@@ -173,6 +194,8 @@ class GovernanceDecision(Base):
     decision_maker: Mapped[DecisionMaker | None] = relationship()
     decided_by: Mapped[str] = mapped_column(String(160), nullable=False)  # immutable display snapshot
     actor_user_id: Mapped[int | None] = mapped_column(ForeignKey("user_accounts.id"))
+    # Imported or fictional attribution is distinct from an authenticated actor.
+    attributed_user_id: Mapped[int | None] = mapped_column(ForeignKey("user_accounts.id"))
     rationale: Mapped[str] = mapped_column(Text, nullable=False)
     review_date: Mapped[str | None] = mapped_column(String(10))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
@@ -181,6 +204,7 @@ class GovernanceDecision(Base):
 
 
 class GovernanceRole(Base):
+    """Archived descriptive contact labels; no longer an authorization catalog."""
     __tablename__ = "governance_roles"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
@@ -199,6 +223,9 @@ class RoutingRule(Base):
     finding_pattern: Mapped[str] = mapped_column(String(280), nullable=False, default="")
     team: Mapped[Owner] = relationship()
 
+UNPROVISIONED_PASSWORD = "!unprovisioned"
+
+
 class UserAccount(Base):
     __tablename__ = "user_accounts"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -206,6 +233,12 @@ class UserAccount(Base):
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     email: Mapped[str] = mapped_column(String(254), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(250), nullable=False)
+    legacy_contact_id: Mapped[int | None] = mapped_column(ForeignKey("decision_makers.id"), unique=True, index=True)
+
+    @property
+    def login_provisioned(self) -> bool:
+        return self.password_hash != UNPROVISIONED_PASSWORD
+
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_superuser: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     failed_logins: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -255,7 +288,7 @@ class LoginSession(Base):
 
 
 class GovernanceWorkItem(Base):
-    """A task assigned to an account or a role, separate from the final governance decision."""
+    """A shared queue request with optional individual responsibility; legacy role references are retained."""
     __tablename__ = "governance_work_items"
     id: Mapped[int] = mapped_column(primary_key=True)
     finding_id: Mapped[int] = mapped_column(ForeignKey("findings.id"), nullable=False, index=True)

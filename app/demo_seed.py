@@ -25,7 +25,8 @@ def sample_data_status(session: Session) -> dict:
 def load_sample_campaign(session: Session) -> dict:
     """Install known samples only when the workspace has no domain records.
 
-    Does not modify users, access roles, existing findings or import history.
+    Adds fictional assignment-only accounts and their roles; never changes existing accounts,
+    existing findings or import history.
     A database-level separate deployment/backup is preferable for real use.
     """
     status = sample_data_status(session)

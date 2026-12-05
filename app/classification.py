@@ -10,6 +10,8 @@ def classify_asset(identifier: str, _unused=None) -> tuple[str,str]:
     try: address = ipaddress.ip_address(identifier.strip())
     except ValueError:
         return "Review required", "Hostname alone does not demonstrate network exposure; analyst review required"
+    if address.is_multicast:
+        return "Review required", "Multicast address is not a unicast asset; analyst review required"
     if any(address in net for net in PRIVATE):
         return "Internal", "Private address space; not evidence of network reachability"
     if address.is_global:

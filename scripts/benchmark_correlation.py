@@ -16,7 +16,7 @@ from app.models import Base, Finding, Vulnerability, UserAccount
 from app.asset_identity import review_identity
 from app.services import create_assessment, import_findings
 
-FIELDS = ('Asset', 'Finding', 'Severity', 'Plugin ID', 'CVE', 'Port', 'Protocol')
+FIELDS = ('Asset', 'Finding', 'Severity', 'Plugin ID', 'CVE', 'Port', 'Protocol', 'CVSS Score', 'CVSS Version')
 
 
 def generate_fixtures(size: int) -> tuple[bytes, bytes, list[dict]]:
@@ -27,8 +27,8 @@ def generate_fixtures(size: int) -> tuple[bytes, bytes, list[dict]]:
     independent identity verification, 1 unrelated finding (negative).
     An alias is not automatically reconciled: source identity is authoritative.
     """
-    if size % 20 or not 100 <= size <= 1000:
-        raise ValueError('size must be a multiple of 20 from 100 through 1000')
+    if size % 20 or not 100 <= size <= 10000:
+        raise ValueError('size must be a multiple of 20 from 100 through 10000')
     source_a, source_b, cases = [], [], []
     for i in range(size // 2):
         kind = ('true_match' if i % 10 <= 6 else
@@ -37,12 +37,12 @@ def generate_fixtures(size: int) -> tuple[bytes, bytes, list[dict]]:
         asset = f'node{i:04d}.example.test'
         cve = f'CVE-2026-{10000+i}'
         title = f'Synthetic service security issue {i:04d}'
-        source_a.append([asset, title, 'High', f'a-{i:04d}', cve, '443', 'tcp'])
+        source_a.append([asset, title, 'High', f'a-{i:04d}', cve, '443', 'tcp', '8.1', '3.1'])
         peer_asset = f'alias-node{i:04d}.example.test' if kind == 'asset_alias' else asset
         peer_cve = f'CVE-2026-{30000+i}' if kind == 'unrelated' else cve
         peer_title = f'Unrelated synthetic finding {i:04d}' if kind == 'unrelated' else title
         peer_port = '8443' if kind == 'different_service' else '443'
-        source_b.append([peer_asset, peer_title, 'High', f'b-{i:04d}', peer_cve, peer_port, 'tcp'])
+        source_b.append([peer_asset, peer_title, 'High', f'b-{i:04d}', peer_cve, peer_port, 'tcp', '8.1', '3.1'])
         cases.append({'baseline_plugin': f'plugin:a-{i:04d}',
                       'candidate_plugin': f'plugin:b-{i:04d}', 'case': kind,
                       'same_underlying_issue': kind in {'true_match', 'asset_alias'}})
@@ -134,11 +134,22 @@ def main():
     p.add_argument('--runs', type=int, default=1)
     p.add_argument('--output', type=Path)
     p.add_argument('--dataset-dir', type=Path)
+    p.add_argument('--generate-only', action='store_true', help='Write scored fixtures without running the database benchmark')
     p.add_argument('--confirm-aliases', action='store_true',
                    help='Evaluate separately with synthetic inventory aliases confirmed')
     args = p.parse_args()
     if not 1 <= args.runs <= 5: p.error('runs must be 1..5')
     try:
+        if args.generate_only:
+            if args.dataset_dir is None:
+                p.error('--generate-only requires --dataset-dir')
+            a, b, cases = generate_fixtures(args.records)
+            args.dataset_dir.mkdir(parents=True, exist_ok=True)
+            (args.dataset_dir / 'baseline_generic.csv').write_bytes(a)
+            (args.dataset_dir / 'followup_nessus.csv').write_bytes(b)
+            (args.dataset_dir / 'ground_truth.json').write_text(json.dumps(cases, indent=2) + '\n')
+            print(f'Generated {args.records} synthetic scored records in {args.dataset_dir}')
+            return
         metrics = evaluate(args.records, args.runs, args.dataset_dir, confirm_aliases=args.confirm_aliases)
     except ValueError as exc:
         p.error(str(exc))

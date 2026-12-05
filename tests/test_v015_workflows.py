@@ -72,7 +72,7 @@ def test_scoped_routing_targets_one_finding_and_preserves_manual(web):
     client,factory=web
     with factory() as db:
         assessment=create_assessment(db,'Scope Lab','Web audit')
-        import_findings(db,b'asset,title,severity\nweb01.corp.test,Weak TLS,High\ndb01.corp.test,Outdated DB,Medium\n',
+        import_findings(db,b'CVSS Score,CVSS Version,asset,title,severity\n8.1,3.1,web01.corp.test,Weak TLS,High\n5.3,3.1,db01.corp.test,Outdated DB,Medium\n',
                         'sample.csv','generic_csv',assessment.id)
         findings=db.scalars(select(Finding).order_by(Finding.id)).all()
         selected,other=findings

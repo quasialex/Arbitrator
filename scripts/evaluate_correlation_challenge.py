@@ -27,11 +27,11 @@ FIELDS = ("id", "source", "asset", "title", "cve", "port", "protocol", "path", "
 def _csv(rows, *, include_context=False):
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    header = ("Asset", "Finding", "Severity", "Plugin ID", "CVE", "Port", "Protocol", "Path")
+    header = ("Asset", "Finding", "Severity", "Plugin ID", "CVE", "Port", "Protocol", "Path", "CVSS Score", "CVSS Version")
     writer.writerow(header + CONTEXT_FIELDS if include_context else header)
     for row in rows:
         fields = [row["asset"], row["title"], "High", row["id"],
-                  row["cve"], row["port"], row["protocol"], row["path"]]
+                  row["cve"], row["port"], row["protocol"], row["path"], "8.1", "3.1"]
         if include_context:
             fields.extend(row[key] for key in CONTEXT_FIELDS)
         writer.writerow(fields)

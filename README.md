@@ -4,7 +4,7 @@
 
 Arbitrator is a Python/FastAPI application for consolidating security assessment results, assigning remediation responsibility and recording risk-governance decisions. It supports multi-source evidence, traceable finding histories, role-based access controls and governance work items.
 
-> **Status:** v0.19.0 — feature-complete functional baseline (development preview). Suitable for local demonstration and authorized test data. Not independently security-audited or production-hardened. Tenable and ServiceNow connectors have automated mocked tests but still require live-environment validation.
+> **Status:** v0.20.0 — capstone release baseline. Suitable for local demonstration and authorized test data; not independently security-audited or production-hardened. Tenable and ServiceNow connectors have automated mocked tests but still require live-environment validation.
 
 ## Features
 
@@ -17,10 +17,23 @@ Arbitrator is a Python/FastAPI application for consolidating security assessment
 - Sortable, filterable registers with pagination; local synthetic campaign and benchmark fixtures.
 - Reversible analyst-confirmed asset identity links and consolidated inventory views.
 - Advisory cross-source correlation with explicit service constraints, optional structured CSV evidence and confidence explanations.
+- Normalized base CVSS and optional CWE, version-aware severity comparisons, historical scoring and score sorting. New pentest, Nessus, PlexTrac and Tenable imports require supplied severity and CVSS; Nuclei can omit them.
 
 See [Changelog](CHANGELOG.md) for the functional baseline and validation limitations.
 
 ## Quick start
+
+For the packaged deployment, see [Container deployment](docs/DEPLOYMENT.md). Rootless Podman 5.7.0 and podman-compose 1.5.0 were exercised locally. On Debian/Ubuntu, install the Compose provider if missing (`sudo apt install podman-compose`). From a clean source checkout:
+
+```bash
+podman build --format docker -f Containerfile -t localhost/arbitrator:0.20.0 .
+ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0 podman compose run --rm arbitrator python -m scripts.create_admin
+ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0 podman compose up -d
+```
+
+Open <http://127.0.0.1:8001/>. Podman Compose requires a compatible external Compose provider. Docker users can substitute `docker` for `podman` and omit `--format docker` from the build command. Use `ARBITRATOR_PORT=8002` if the native application already occupies port 8001. The named data volume preserves the SQLite database. Create the initial administrator only once. The stable versioned registry image is published by the tag-triggered release workflow after validation; until then, build locally.
+
+### Native Python installation
 
 Requires Python 3.11+.
 
@@ -39,7 +52,7 @@ The default SQLite database filename remains `assessment_v015.sqlite3` for upgra
 
 ## Explore sample data
 
-Open **Import center → Manage sample data** to load the fictional Atlas Labs campaign into an empty assessment workspace (6 assessments, 14 assets, 27 findings, 39 observations). Loading is opt-in, and existing workspaces are not overwritten.
+Open **Import center → Manage sample data** to load the fictional Atlas Labs campaign into an empty assessment workspace (6 assessments, 14 assets, 27 findings, 39 observations). Loading is opt-in, and existing workspaces are not overwritten. Three fictional users (Avery Morgan, Jordan Reid and Sam Taylor) are created under Accounts & permissions with narrowly scoped access roles and no usable password. They can receive eligible assignments; login requires explicit administrator provisioning.
 
 For a disposable test environment, specify a separate database before creating an administrator:
 
@@ -53,6 +66,8 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8001
 To reset **only this disposable database**, stop the server and remove `local_data/sample.sqlite3`; creating a new database also removes all accounts and governance records held there. Do not delete an active database to clear example findings. See [Data management](docs/DATA_MANAGEMENT.md).
 
 ## Verify
+
+The release acceptance tests ([CI evidence](https://github.com/quasialex/Arbitrator/actions/runs/47558716437)) passed 443 tests on each of Python 3.11 and 3.12, with 93.32% application line coverage. The complete coverage script enforces the project minimum of 90%. See [validation](docs/VALIDATION.md#release-coverage-acceptance-criterion) for measurement scope and limitations.
 
 ```bash
 python -m pytest -q
@@ -78,8 +93,14 @@ Never commit credentials, access tokens or production scan data. A saved connect
 - [Architecture and data model](docs/ARCHITECTURE.md)
 - [Importer formats](docs/IMPORT_FORMATS.md)
 - [Data management, backup and restore](docs/DATA_MANAGEMENT.md)
+- [Container deployment and release procedure](docs/DEPLOYMENT.md)
+- [v0.20.0 release notes](docs/releases/v0.20.0.md)
 - [Validation approach](docs/VALIDATION.md)
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development and testing conventions and [SECURITY.md](SECURITY.md) for responsible vulnerability reporting. Arbitrator is distributed under the [MIT License](LICENSE).
+
+### Governance roles and work queue
+
+New installations have seven configurable default roles: Administrator, Security Analyst, Security Manager, Governance Analyst, Governance Manager, Business Representative, and Read-only Viewer. Submit a governance work item to the shared queue without selecting an assignee; an optional eligible individual account expresses responsibility. Roles are permission bundles, not assignment destinations. Existing role-assigned items retain their recorded responsibility until explicitly reassigned. Shared queue access and approval are independent capabilities. Administrators may create custom delegated approvers. Existing custom/referenced roles are preserved during upgrade; review role grants before operating the shared queue. See [architecture](docs/ARCHITECTURE.md#shared-governance-work-queue-and-access-roles).

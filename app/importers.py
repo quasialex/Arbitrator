@@ -35,6 +35,20 @@ ALIASES = {
     "affected_object": ("affected_object",),
     "weakness_id": ("weakness_id",),
     "correlation_scope": ("correlation_scope",),
+    "cvss_score": ("cvss_score", "cvss_base_score", "cvss"),
+    "cvss_version": ("cvss_version",),
+    "cvss_vector": ("cvss_vector", "cvss_metrics"),
+    "cvss4_score": ("cvss_v4_0_base_score", "cvss_v4_0_score", "cvss_4_0_base_score", "cvss4_base_score", "cvssv4_base_score"),
+    "cvss4_vector": ("cvss_v4_0_vector", "cvss_4_0_vector", "cvss4_vector", "cvssv4_vector"),
+    "cvss31_score": ("cvss_v3_1_base_score", "cvss_v3_1_score", "cvss_3_1_base_score", "cvss31_base_score"),
+    "cvss31_vector": ("cvss_v3_1_vector", "cvss_3_1_vector", "cvss31_vector"),
+    "cvss30_score": ("cvss_v3_0_base_score", "cvss_v3_0_score", "cvss_3_0_base_score", "cvss30_base_score"),
+    "cvss30_vector": ("cvss_v3_0_vector", "cvss_3_0_vector", "cvss30_vector"),
+    "cvss3_score": ("cvss_v3_base_score", "cvss3_base_score", "cvssv3_base_score"),
+    "cvss3_vector": ("cvss_v3_vector", "cvss3_vector", "cvssv3_vector"),
+    "cvss2_score": ("cvss_v2_0_base_score", "cvss_v2_0_score", "cvss_2_0_base_score", "cvss_v2_base_score", "cvss2_base_score", "cvssv2_base_score"),
+    "cvss2_vector": ("cvss_v2_0_vector", "cvss_2_0_vector", "cvss_v2_vector", "cvss2_vector", "cvssv2_vector"),
+    "cwe": ("cwe", "cwe_id", "cwe_ids"),
 }
 
 
@@ -81,6 +95,11 @@ def normalize_severity(raw: str, source: str) -> str:
     raise ImportValidationError(f"Unsupported severity value: {raw!r}")
 
 
+def _empty_scoring():
+    from app.scoring import Scoring
+    return Scoring()
+
+
 @dataclass(frozen=True)
 class FindingInput:
     asset: str
@@ -97,6 +116,8 @@ class FindingInput:
     path: str = ""
     detected_at: datetime | None = None
     source_metadata: dict = field(default_factory=dict)
+    scoring: "Scoring" = field(default_factory=_empty_scoring)
+    reported_severity: str | None = None
 
     @property
     def location(self) -> str:
@@ -160,8 +181,15 @@ def parse_csv(data: bytes, source: str = "generic_csv") -> list[FindingInput]:
             )
             if context:
                 metadata["correlation_context"] = context
+            from app.scoring import csv_scoring
+            severity = normalize_severity(field("severity"), source)
+            rating = csv_scoring(field)
+            raw_scoring = {key: row.get(selected[key]) for key in selected
+                           if (key.startswith("cvss") or key == "cwe") and selected[key]}
+            if raw_scoring:
+                metadata["source_scoring"] = raw_scoring
             records.append(FindingInput(
-                asset=asset, title=title, severity=normalize_severity(field("severity"), source),
+                asset=asset, title=title, severity=severity, reported_severity=severity, scoring=rating,
                 plugin_id=field("plugin_id")[:120], description=field("description")[:10_000],
                 remediation=field("remediation")[:10_000], owner=field("owner")[:160],
                 evidence=field("evidence")[:10_000], cve=normalize_cves(field("cve")),
@@ -200,6 +228,10 @@ def observation_hash(record: FindingInput) -> str:
     if context:
         import json
         fields += (json.dumps(context, sort_keys=True, ensure_ascii=False),)
+    if record.scoring.ratings or record.scoring.cwe or record.reported_severity is not None:
+        import json
+        fields += (json.dumps({"ratings": record.scoring.ratings, "cwe": record.scoring.cwe,
+                               "reported_severity": record.reported_severity}, sort_keys=True),)
     return digest("\x1f".join(fields))
 
 
@@ -313,6 +345,11 @@ def parse_nuclei_jsonl(data: bytes) -> list[FindingInput]:
             classification = info.get("classification") or {}
             if not isinstance(classification, dict):
                 classification = {}
+            from app.scoring import nuclei_scoring, derived_severity, missing
+            rating = nuclei_scoring(classification)
+            raw_severity = info.get("severity")
+            reported = None if missing(raw_severity) or str(raw_severity).strip().lower() == "unknown" else normalize_severity(raw_severity, "nuclei_jsonl")
+            severity = reported or derived_severity(rating.score, rating.version) or "Unknown"
             cve = classification.get("cve-id") or ""
             evidence = event.get("extracted-results") or event.get("matcher-name") or target
             from app.source_adapters import _when
@@ -325,7 +362,7 @@ def parse_nuclei_jsonl(data: bytes) -> list[FindingInput]:
                 'author', 'tags', 'reference', 'metadata', 'classification') if k in info}
             results.append(FindingInput(
                 asset=asset, title=title[:300],
-                severity=normalize_severity(info.get("severity"), "nuclei_jsonl"),
+                severity=severity, reported_severity=reported, scoring=rating,
                 plugin_id=template_id[:120], description=_json_text(info.get("description")),
                 remediation=_json_text(info.get("remediation")),
                 evidence=_json_text(evidence), cve=normalize_cves(cve),
@@ -354,6 +391,8 @@ def parse_plextrac_json(data: bytes) -> list[FindingInput]:
         if not title:
             raise ImportValidationError(f"PlexTrac finding {index}: title is required")
         severity = normalize_severity(item.get("severity"), "plextrac_json")
+        from app.scoring import plextrac_scoring
+        rating = plextrac_scoring(item)
         assets = item.get("affected_assets")
         if isinstance(assets, dict):
             asset_objects = list(assets.values())
@@ -384,16 +423,38 @@ def parse_plextrac_json(data: bytes) -> list[FindingInput]:
             location = str(asset_data.get("locationUrl") or asset_data.get("location") or "")[:200]
             evidence = asset_data.get("evidence") or item.get("evidence") or ""
             output.append(FindingInput(
-                asset=normalized_asset, title=title[:300], severity=severity,
+                asset=normalized_asset, title=title[:300], severity=severity, reported_severity=severity, scoring=rating,
                 plugin_id=plugin_id[:120], description=_json_text(item.get("description")),
                 remediation=_json_text(item.get("recommendations") or item.get("recommendation")),
                 owner=_json_text(asset_data.get("assignedTo") or asset_data.get("system_owner") or item.get("assignedTo"), 160),
                 evidence=_json_text(evidence), cve=normalize_cves(cve), path=location,
-                source_metadata={"cve": cves},
+                source_metadata={"cve": cves, "risk_score": item.get("risk_score"), "fields": item.get("fields")},
             ))
     if not output:
         raise ImportValidationError("No PlexTrac affected findings found")
     return output
+
+
+def _looks_like_positional_consultant(data: bytes) -> bool:
+    """Recognize headerless legacy rows without bypassing named-header validation."""
+    try:
+        reader = csv.reader(io.StringIO(data.decode("utf-8-sig"), newline=""))
+        first = next((row for row in reader if any(value.strip() for value in row)), [])
+    except (UnicodeDecodeError, csv.Error):
+        return False
+    if len(first) < 9 or not first[0].strip() or not first[5].strip():
+        return False
+    # A recognizable named header must never be reinterpreted as a finding,
+    # even if it is malformed or contains duplicate columns.
+    normalized = {normalize_header(value) for value in first}
+    core_headers = set(ALIASES["asset"] + ALIASES["title"] + ALIASES["severity"])
+    if normalized & core_headers:
+        return False
+    try:
+        normalize_severity(first[3], "sec1_csv")
+    except ImportValidationError:
+        return False
+    return True
 
 
 def parse_source(data: bytes, source: str) -> list[FindingInput]:
@@ -401,8 +462,10 @@ def parse_source(data: bytes, source: str) -> list[FindingInput]:
         try:
             return parse_csv(data, source)
         except ImportValidationError as exc:
-            if str(exc) not in {"CSV must include an asset/host and a title/finding column",
-                                "CSV has ambiguous or duplicate column names"}:
+            if str(exc) not in {
+                "CSV must include an asset/host and a title/finding column",
+                "CSV has ambiguous or duplicate column names",
+            } or not _looks_like_positional_consultant(data):
                 raise
             from app.source_adapters import parse_consultant_csv
             return parse_consultant_csv(data)

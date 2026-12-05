@@ -12,9 +12,9 @@ from app.services import import_findings
 from scripts.evaluate_correlation_challenge import evaluate
 
 FIXTURE = Path(__file__).resolve().parents[1] / "sample_data/correlation_evidence_challenge.json"
-HEADER = b"asset,title,severity,plugin_id,cve,port,protocol,path,component_instance,affected_object,weakness_id,correlation_scope\n"
-REFERENCE = b"app.example.test,First access flaw,High,a,,443,tcp,/record,app-01,GET record:id,CWE-639,endpoint\n"
-PEER = b"app.example.test,Second access flaw,High,b,,443,tcp,/record,app-01,GET record:id,CWE-639,endpoint\n"
+HEADER = b"CVSS Score,CVSS Version,asset,title,severity,plugin_id,cve,port,protocol,path,component_instance,affected_object,weakness_id,correlation_scope\n"
+REFERENCE = b"8.1,3.1,app.example.test,First access flaw,High,a,,443,tcp,/record,app-01,GET record:id,CWE-639,endpoint\n"
+PEER = b"8.1,3.1,app.example.test,Second access flaw,High,b,,443,tcp,/record,app-01,GET record:id,CWE-639,endpoint\n"
 
 
 @pytest.mark.parametrize("assisted,without_context,expected", [
@@ -49,7 +49,7 @@ def test_context_is_preserved_and_never_changes_finding_identity(db_session):
     [reverse] = find_candidates(db_session, b.id)
     assert reverse.finding.id == a.id
     # A later ordinary import must not inherit stale enrichment.
-    plain = b"asset,title,severity,plugin_id,cve,port,protocol,path\napp.example.test,First access flaw,High,a,,443,tcp,/record\n"
+    plain = b"CVSS Score,CVSS Version,asset,title,severity,plugin_id,cve,port,protocol,path\n8.1,3.1,app.example.test,First access flaw,High,a,,443,tcp,/record\n"
     import_findings(db_session, plain, "a-retest.csv", "generic_csv")
     assert latest_contexts(db_session, [a.id]) == {}
     assert find_candidates(db_session, a.id) == []

@@ -1,0 +1,10 @@
+{# A common dashboard tile. Use a real anchor only when the destination is authorized. #}
+{% macro metric_tile(label, value, href, allowed=true, note='', outcome=none) -%}
+{% if allowed %}<a class="metric metric-link dashboard-tile" href="{{ href }}">{% else %}<div class="metric dashboard-tile">{% endif %}
+  {# Contextual summary tiles sandwich the number between label and note.
+     Compact governance tiles lead with the number. #}
+  {% if note %}<div class="metric-label">{{ label|upper }}</div>{% endif %}
+  <div class="metric-value"{% if outcome is not none %} data-outcome="{{ outcome }}"{% endif %}>{{ value }}</div>
+  {% if note %}<div class="metric-note">{{ note }}</div>{% else %}<div class="metric-label">{{ label|upper }}</div>{% endif %}
+{% if allowed %}</a>{% else %}</div>{% endif %}
+{%- endmacro %}

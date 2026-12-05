@@ -10,3 +10,5 @@ Recommended walkthrough:
 5. Same engagement; Assessment: `Consultant report`. Import `plextrac_findings.json` as PlexTrac finding-object JSON. One finding maps to two affected assets; those instances stay separate.
 
 When different source tools report similar problems, the platform currently keeps them separate rather than claiming an automatically validated cross-tool match.
+
+All manual, Nessus and PlexTrac records include explicit fictional base CVSS scores and versions. Selected records provide illustrative CWE identifiers or vectors. The Nuclei JSONL intentionally includes both scored and unscored findings. These are synthetic inputs rather than actual calculated risk assessments; counts, asset identities and workflow examples are unchanged.

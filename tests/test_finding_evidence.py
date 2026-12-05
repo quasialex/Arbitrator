@@ -10,9 +10,9 @@ from test_v06_auth import web, login_as
 
 def scan(evidence):
     return (
-        "Host,Finding,Severity,Plugin ID,Evidence\n"
+        "CVSS Score,CVSS Version,Host,Finding,Severity,Plugin ID,Evidence\n"
         + "".join(
-            f"web.example.test,Synthetic TLS issue,Low,100,{value}\n"
+            f"3.1,3.1,web.example.test,Synthetic TLS issue,Low,100,{value}\n"
             for value in evidence
         )
     ).encode()

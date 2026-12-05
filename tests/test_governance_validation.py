@@ -16,7 +16,7 @@ def scenario(web):
     client, factory = web
     with factory() as db:
         assessment = create_assessment(db, "Governance lab", "Synthetic baseline")
-        import_findings(db, b"asset,title,severity\nweb.example.test,Synthetic weak TLS,High\n",
+        import_findings(db, b"CVSS Score,CVSS Version,asset,title,severity\n8.1,3.1,web.example.test,Synthetic weak TLS,High\n",
                         "baseline.csv", "generic_csv", assessment.id)
         finding = db.scalar(select(Finding))
         team = create_team(db, "Platform Operations")
@@ -67,8 +67,15 @@ def test_creator_tracks_request_but_cannot_approve(scenario):
 def test_approval_creates_one_authenticated_decision_and_keeps_technical_status(scenario, role_assignment):
     client, factory, ids = scenario
     token = login_as(client, "analyst")
-    assignee = f"role:{ids['approval_role']}" if role_assignment else f"user:{ids['approver']}"
-    path = create_task(client, token, ids, assignee=assignee)
+    path = create_task(client, token, ids)
+    if role_assignment:
+        # Simulate a persisted assignment from a pre-upgrade database.
+        # The new creation endpoint itself never accepts role assignments.
+        with factory() as db:
+            item = db.get(GovernanceWorkItem, int(path.rsplit("/", 1)[-1]))
+            item.assignee_user_id = None
+            item.assignee_role_id = ids["approval_role"]
+            db.commit()
     token = login_as(client, "approver")
     assert path in client.get("/work-items?bucket=mine").text
     page = BeautifulSoup(client.get(path).text, "html.parser")
@@ -124,14 +131,14 @@ def test_manager_reassignment_cancellation_and_audit(scenario):
     token = login_as(client, "admin")
     path = create_task(client, token, ids)
     result = client.post(path + "/reassign", data={"csrf_token": token,
-        "assignee": f"role:{ids['approval_role']}", "due_date": future(14),
-        "note": "Move to role queue for coverage."}, follow_redirects=False)
+        "assignee": "queue", "due_date": future(14),
+        "note": "Return to shared queue for coverage."}, follow_redirects=False)
     assert result.status_code == 303
     assert transition(client, token, path, "cancelled").status_code == 303
     with factory() as db:
         item = db.scalar(select(GovernanceWorkItem))
         assert item.status == "cancelled"
-        assert item.assignee_user_id is None and item.assignee_role_id == ids["approval_role"]
+        assert item.assignee_user_id is None and item.assignee_role_id is None
         assert item.due_at.date().isoformat() == future(14)
         assert [event.event for event in item.events] == ["created", "reassigned", "status_changed"]
         assert all(event.actor_user_id == ids["admin"] for event in item.events)
@@ -179,7 +186,7 @@ def test_latest_decision_supersedes_review_deadline_without_erasing_history(scen
         assert finding.status == "open"
         assert all(d.actor_user_id == ids["approver"] for d in decisions)
         followup = create_assessment(db, "Governance lab", "Synthetic retest")
-        result = import_findings(db, b"asset,title,severity\nweb.example.test,Synthetic weak TLS,High\n",
+        result = import_findings(db, b"CVSS Score,CVSS Version,asset,title,severity\n8.1,3.1,web.example.test,Synthetic weak TLS,High\n",
                                  "retest.csv", "generic_csv", followup.id)
         assert result.reobserved == 1
         assert finding.workflow_state == "remediation_requested"

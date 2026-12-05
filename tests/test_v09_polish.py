@@ -1,10 +1,11 @@
 """v0.9 regression checks for UI semantics and role-scoped dashboard preview."""
 from datetime import date, timedelta
 from pathlib import Path
+from bs4 import BeautifulSoup
 from sqlalchemy import select
 from test_v06_auth import web, login_as
 from test_v08_features import load_finding
-from app.models import AccessRole, GovernanceWorkItem
+from app.models import UserAccount, GovernanceWorkItem
 from app.governance_tasks import create_work_item
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,7 +20,7 @@ def test_sidebar_order_and_provisional_brand(web):
     assert 'Arbitrator' in html
     assert 'FindingHarbor' not in html
     assert html.index('href="/work-items" class="nav-link') < html.index('href="/assessments" class="nav-link')
-    assert 'My work' in html
+    assert 'Governance work' in html
     assert 'class="focus-bar"' not in html
     assert '<a href="/findings?severity=Critical"' in html
 
@@ -43,11 +44,11 @@ def test_own_work_preview_only_shows_assigned_work(web):
     client, factory = web
     fid = load_finding(factory)
     with factory() as db:
-        role = db.scalar(select(AccessRole).where(AccessRole.name == 'Governance Approver'))
+        user_id = db.scalar(select(UserAccount.id).where(UserAccount.username == 'approver'))
         due = (date.today() + timedelta(days=3)).isoformat()
         item = create_work_item(db, finding_id=fid, kind='risk_approval',
             title='Review governance exception before deadline', description='Review synthetic request',
-            assignee_role_id=role.id, assignee_user_id=None,
+            assignee_role_id=None, assignee_user_id=user_id,
             created_by_id=1, due_date=due)
         item_id = item.id
     login_as(client, 'admin')
@@ -60,7 +61,7 @@ def test_own_work_preview_only_shows_assigned_work(web):
     login_as(client, 'approver')
     approver_html = client.get('/').text
     assert 'Review governance exception before deadline' not in approver_html
-    assert 'href="/work-items?bucket=mine" class="dashboard-queue-metric"><strong>1</strong>' in approver_html
+    assert BeautifulSoup(approver_html, "html.parser").select_one('a.dashboard-tile[href="/work-items?bucket=mine"] .metric-value').get_text(strip=True) == "1"
     assert client.get(f'/work-items/{item_id}').status_code == 200
 
 

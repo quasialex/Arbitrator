@@ -2,7 +2,7 @@
 
 ## What the sample loader does
 
-`/admin/sample-data` is an opt-in, administrator-only loader. It requires empty domain tables, preserves authentication/authorization records, and adds fictional Atlas Labs assessments, imports, assets, findings, observations, routing records, risk decisions and synthetic work items. It does **not** run on application startup.
+`/admin/sample-data` is an opt-in, administrator-only loader. It requires empty domain tables, preserves existing authentication/authorization records, and adds fictional Atlas Labs assessments, imports, assets, findings, observations, routing records, risk decisions, synthetic work items and three assignment-only accounts with narrowly scoped access roles. It does **not** run on application startup.
 
 ## Unloading sample records
 
@@ -30,3 +30,11 @@ For a safe, synthetic demonstration, simply run `python -m scripts.verify_sqlite
 ## Synthetic benchmark
 
 Two generated CSV fixtures contain up to 1,000 findings total. For a UI test, create two assessments, import `baseline_generic.csv` and `followup_nessus.csv` as their respective formats and inspect the findings register. This is **not** the 27-finding Atlas Labs web demo; it is a separate, controlled scalability/accuracy fixture. Always import it into a separate empty assessment workspace.
+
+### Scoring schema upgrade
+
+Before upgrading an existing SQLite workspace, back it up and stop other writers. Application startup adds nullable scoring columns to findings and observations and creates a numeric score index. Existing records, governance decisions, source evidence and historic severity are preserved; unknown historical scores remain NULL rather than being assigned fabricated values. Reimport of an enriched authorized report is a new observation, not an in-place rewrite. The sample loader remains empty-workspace-only; use a separate disposable database for the updated campaign.
+
+### Decision-contact retirement
+
+Back up the SQLite database and stop other application instances before upgrading. Startup adds the contact-to-account and decision-attribution foreign keys and migrates historical contacts idempotently. Existing decisions and original contact rows are retained; actor IDs are not fabricated. Review the imported disabled accounts and no-grant roles in Accounts & permissions. Only the known fictional campaign users are assignment-ready without a password. Do not delete the database to apply the upgrade.

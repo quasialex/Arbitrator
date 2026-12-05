@@ -21,7 +21,7 @@ from test_v06_auth import web,login_as
 
 
 def test_plextrac_bulletproof_pairs_ports_url_date_and_plugin_key():
-    flaw={'flaws_array': [{'title':'Access control test', 'severity':'Low',
+    flaw={'flaws_array': [{'title':'Access control test', 'severity':'Low', 'cvss_score':3.1,
         'createdAt':1735689600000, 'description':'<p>Access <b>control</b> issue</p>',
         'recommendations':'<p>Apply authentication controls</p>',
         'exhibits':[{'exhibitID':'proof.png', 'type':'image/png'}],
@@ -43,7 +43,7 @@ def test_plextrac_bulletproof_pairs_ports_url_date_and_plugin_key():
 
 
 def test_plextrac_fallback_merged_assets():
-    raw={'flaws_array':[{'title':'Fallback','severity':'Informational',
+    raw={'flaws_array':[{'title':'Fallback','severity':'Informational','cvss_score':0.0,
                          'fields':{'merged_assets':{'value':'192.0.2.19 (tcp 443)'}}}]}
     result=parse_source(json.dumps(raw).encode(),'plextrac_json')
     assert len(result)==1 and result[0].asset=='192.0.2.19'
@@ -52,7 +52,7 @@ def test_plextrac_fallback_merged_assets():
 
 def test_sec1_positional_csv_full_severity():
     fields=['Report finding','unused','unused','Informational','unused',
-            'web01.example.test, web02.example.test','Detailed description','Fix 1','Fix 2','proof.png']
+            'web01.example.test, web02.example.test','Detailed description','Fix 1','Fix 2','proof.png','0.0','3.1']
     import csv,io
     buf=io.StringIO();csv.writer(buf).writerow(fields)
     rows=parse_source(buf.getvalue().encode(),'sec1_csv')
@@ -64,7 +64,7 @@ def test_sec1_positional_csv_full_severity():
 
 def test_tenable_export_fields_timestamp_and_no_risk_filter():
     body=[{'plugin':{'id':104743,'name':'TLS weak version','description':'Detailed vuln',
-                    'solution':'Disable TLSv1', 'risk_factor':'medium',
+                    'solution':'Disable TLSv1', 'risk_factor':'medium','cvss3_base_score':5.3,
                     'see_also':['https://example.test/advisory'], 'exploit_available':False},
             'asset':{'ipv4':'192.0.2.14','fqdn':'web01.example.test','tags':[{'key':'env','value':'dev'}]},
             'port':{'port':443,'protocol':'TCP'},
@@ -87,6 +87,7 @@ def test_nessus_html_report_sections():
     <div class="section-wrapper"><div class="details-header">Description</div><div>Detected nginx</div>
     <div class="details-header">Solution</div><div>Upgrade</div>
     <div class="details-header">Risk Factor</div><div>None</div>
+    <div class="details-header">CVSS v3.0 Base Score</div><div>0.0</div>
     <div class="details-header">Plugin Output</div><div>tcp/80/www nginx 1.2.3</div></div>'''
     rows=parse_source(html.encode(),'nessus_html')
     assert len(rows)==1
@@ -98,7 +99,7 @@ def test_nessus_html_report_sections():
 
 
 def test_import_stores_source_metadata_and_detection_times(db_session):
-    raw=json.dumps([{'plugin':{'id':'100','name':'Test issue','risk_factor':'Low'},
+    raw=json.dumps([{'plugin':{'id':'100','name':'Test issue','risk_factor':'Low','cvss3_base_score':3.1},
         'asset':{'ipv4':'192.0.2.50'},'first_found':'2026-03-17T00:00:00Z'}]).encode()
     stats=import_findings(db_session,raw,'tenable.json','tenable_json')
     assert stats.observations_created==1
@@ -149,7 +150,7 @@ def test_mocked_tenable_export_api_no_external_network(db_session,monkeypatch):
         if req.url.path=='/vulns/export/abc123/status':
             return httpx.Response(200,json={'status':'FINISHED','chunks_available':[0]})
         return httpx.Response(200,json=[{'asset':{'ipv4':'192.0.2.1'},
-                                       'plugin':{'id':99,'name':'Check','risk_factor':'Low'}}])
+                                       'plugin':{'id':99,'name':'Check','risk_factor':'Low','cvss3_base_score':3.1}}])
     with httpx.Client(base_url='https://cloud.tenable.com',transport=httpx.MockTransport(handle)) as c:
         raw=export_tenable_vulnerabilities(db_session,user.id,days=15,client=c)
     assert len(parse_source(raw,'tenable_json'))==1
@@ -174,14 +175,27 @@ def test_v012_ui_profile_import_admin_connector_navigation(web,monkeypatch):
     assert 'Run Tenable export' not in html  # not configured yet
     assert client.get('/admin/connectors').status_code==200
     assert 'Organization integrations' in client.get('/admin/users').text
-    login_as(client,'viewer')
+    credentials = {'access_key':'akey123456', 'secret_key':'skey123456'}
+    # Authorized users still need a valid CSRF token.
+    assert client.post('/account/connectors/tenable',data=credentials,
+        follow_redirects=False).status_code==422
+    assert client.post('/account/connectors/tenable',data={**credentials, 'csrf_token':'invalid'},
+        follow_redirects=False).status_code==403
+    viewer_token=login_as(client,'viewer')
     assert client.get('/admin/connectors').status_code==403
-    assert client.post('/account/connectors/tenable',data={'access_key':'akey123456',
-        'secret_key':'skey123456'},follow_redirects=False).status_code==422 # CSRF mandatory
+    # Authorization now rejects a viewer before the form is parsed, even
+    # if the viewer supplies a valid CSRF token.
+    assert client.post('/account/connectors/tenable',data=credentials,
+        follow_redirects=False).status_code==403
+    assert client.post('/account/connectors/tenable',data={**credentials, 'csrf_token':viewer_token},
+        follow_redirects=False).status_code==403
+    with factory() as db:
+        from app.models import UserConnectorCredential
+        assert db.scalar(select(UserConnectorCredential)) is None
 
 
 def test_old_sec1_csv_positions_are_preserved():
-    columns=['0','Legacy issue','2','3','High/80','Explanation','Solution','192.0.2.3, 192.0.2.4']
+    columns=['0','Legacy issue','2','3','High/80','Explanation','Solution','192.0.2.3, 192.0.2.4','8.1','3.1']
     import csv,io
     buf=io.StringIO();csv.writer(buf).writerow(columns)
     rows=parse_source(buf.getvalue().encode(),'old_sec1_csv')
@@ -218,7 +232,7 @@ def test_user_can_save_connect_and_import_mocked_tenable(web,monkeypatch):
     with factory() as db:
         assert has_tenable_credentials(db,1)
     monkeypatch.setattr(main,'export_tenable_vulnerabilities',lambda *args,**kwargs:json.dumps([
-        {'plugin':{'id':123,'name':'Weak header','risk_factor':'informational'},
+        {'plugin':{'id':123,'name':'Weak header','risk_factor':'informational','cvss3_base_score':0.0},
          'asset':{'ipv4':'192.0.2.61'}, 'output':'Synthetic proof'}]).encode())
     response=client.post('/imports/tenable',data={'csrf_token':token,'assessment_id':assessment.id,'days':30},
         follow_redirects=False)

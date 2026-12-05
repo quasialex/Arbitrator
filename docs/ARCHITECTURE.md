@@ -43,8 +43,7 @@ Each tracked finding references:
 An unassigned finding stays in triage. A remediation team can
 be selected by a global matching rule or analyst action.
 
-Remediation teams, governance decision makers and user access
-roles represent distinct responsibilities.
+Remediation teams own findings. User accounts hold individual governance responsibilities; access roles define their permissions.
 
 ## Assessment Data Flow
 
@@ -145,3 +144,47 @@ Cross-source correlation can consider the directly linked asset IDs, but such ma
 The local capstone implementation streams retained scanner metadata when displaying asset suggestions; large installations would require an indexed identifier-claim store and pagination. The current approach has not been benchmarked for large asset inventories. Shared IPs, DNS changes, NAT, recycled addresses and reused identifiers require independent analyst verification.
 
 The grouped asset register currently loads source assets and identity review events to derive the logical view, filters and sorts before pagination, and is intended for local capstone workloads. It is not a persistent canonical CMDB identity or a production-scale reconciliation engine.
+
+## Vulnerability scoring and provenance
+
+Normalized primary CVSS base score/version/vector, CWE and reported severity are nullable attributes of Finding and Observation, not of the source-wide vulnerability definition: the same plugin can be assessed differently on different assets or at different times. The current finding summary reflects the latest imported observation (not a verified remediation); individual observations retain immutable historical scoring. All normalized supplied base ratings and raw source scoring where available remain in observation metadata. An additive SQLite migration introduces nullable columns and a numeric score index on findings without rewriting historical severity or assigning invented scores. Reimports may populate the new fields; old observations remain unscored unless originally recorded. Score and CWE metadata are not new fingerprint inputs and do not alter correlation truth or automatic ownership decisions. Observation deduplication includes scoring context so distinct scoring revisions are retained.
+
+## Shared governance work queue and access roles
+
+The default workflow is submission to the shared governance queue. Both nullable assignee columns are NULL for a shared request; an explicitly assigned individual remains a responsibility marker. New role assignments are disallowed by both the HTTP and service boundaries. The nullable role reference remains solely for compatibility with existing assignments; no schema migration is necessary. A requester with work-item read/create can submit and view their own requests. An assigned account (or member of a legacy assigned role) has scoped read access, subject to current work-item read permission. The new `governance.tasks.queue` capability together with `governance.tasks.read` allows authorized queue operators to see all requests, independent of assignment. `governance.tasks.manage` retains manager scope. Queue access alone does not permit status changes. `governance.tasks.resolve` permits escalation/remediation-review completion and, for shared-queue operators, risk-request triage. `governance.tasks.approve` permits risk approval/rejection. Management permits cancellation/reassignment; only approved risk requests record an authenticated risk acceptance subject to owner, rationale and review-date requirements. Technical finding status is independent.
+
+| Default role | Responsibility |
+|---|---|
+| Administrator | All platform capabilities |
+| Security Analyst | Import results, investigate findings and submit governance requests |
+| Security Manager | Security assessment oversight, asset classification and remediation ownership |
+| Governance Analyst | Shared queue review and triage, no risk approval by default |
+| Governance Manager | Shared queue management and risk authorization |
+| Business Representative | Business context and explicitly assigned review work |
+| Read-only Viewer | Read access, without work-item mutation or shared queue access |
+
+Custom role names are not security claims: explicit grants are checked. Delegated approval can be configured independently of governance management. This is not a mandatory two-person approval policy; a sufficiently privileged user can submit and decide, and administrators retain full authority. Assignment does not revoke a queue operator's authorized decision capability. Shared queue visibility is organization-wide in this single-organization platform; it is not tenant isolation.
+
+Startup recognizes untouched old defaults by both original description and exact capability set. It renames Offensive Security Analyst/Manager in place when there is no name collision, preserves referenced IDs and existing privileges, and explicitly grants shared queue access to untouched governance/admin defaults (including retained Governance Approver). Unused, unmodified redundant roles without user/work-item/history references are removed; unused old defaults can be aligned to the new catalog. Modified/custom roles and name collisions are preserved for explicit administrative review. The changes do not erase user accounts, findings, work items, or decision history. Existing permissions intentionally may differ from fresh-install defaults. Take a backup before upgrade, and review role grants before enabling the queue for existing users. Re-running startup does not regrant permissions removed from migrated roles.
+
+A compare-and-set on work-item status and updated timestamp protects a single request's transition/reassignment and audit recording in a single transaction. A stale competing approval is rejected; failed decision validation rolls back the status change. Independent requests for the same finding and direct governance decisions are not globally serialized.
+
+### Individual responsibility policy
+
+An optional assignee must be an active account with effective `governance.tasks.read` and the task-specific completion capability: `governance.tasks.approve` for risk approval/rejection, or `governance.tasks.resolve` for escalation/remediation-review completion. Eligibility is calculated from current account grants, including custom roles, rather than a role's name. Shared-queue permission is not required for an explicitly delegated individual assignment. Assignment never grants a permission. A user who can triage but not approve risk is not an eligible assignee for risk approval; they may still review that request through authorized shared-queue access. A user with resolve permission may complete a review without accepting risk or closing the technical finding. Both create and reassign forms offer only eligible individuals or the shared queue; task-specific filtering in the form is supplementary to server-side enforcement. Existing role assignments and their audit records are retained, labeled legacy, and can be explicitly reassigned to the shared queue or an eligible person by a manager. No automatic reassignment, privilege expansion or deletion of historical responsibility is performed.
+
+### Governance navigation and workload counts
+
+The Governance register (/governance) tracks finding-level ownership, triage and risk outcomes. Governance work (/work-items) tracks explicit requests independently of the finding register. Both the sidebar and the dashboard's general work link open the All view (including terminal history), with no personal-assignment filter. Shared-queue operators see all work items; other readers see only items they created or are assigned to, including legacy role references. The Assigned to me, Open items, Awaiting approval and Overdue cards on both pages use identical bucket predicates and link to their matching filters. All means all authorized records, not unrestricted access. Counts refer to open items except the explicit All/history/created views; awaiting approval counts open risk-approval requests, not necessarily requests the current reader can approve. Review/approval authority and remediation ownership are unchanged.
+
+### Overview tile consistency and decision history
+
+All overview statistics share the same tile component, full-card link behavior, centered typography, hover/focus treatment and responsive layout. A destination is linked only when the current account has its read permission. The historical Governance actions count links to /governance/actions, a paginated, read-only register of individual GovernanceDecision records (including superseded decisions), authorized by governance.read. This is separate from finding-level current outcomes and work-item status history. No schema or decision-authority change is introduced. Newly seeded sample work items already use two shared requests and one named administrator assignment; pre-existing role responsibility is preserved until an authorized explicit reassignment.
+
+### Unified accounts and permissions
+
+Accounts & permissions is the single identity and role-management interface. The old decision contact and contact-label management pages and mutation endpoints are retired; administrator bookmarks redirect to the canonical user and role pages. The obsolete directory-management permission is removed without granting replacement account-management rights.
+
+The SQLite startup upgrade adds nullable `UserAccount.legacy_contact_id` (unique) and `GovernanceDecision.attributed_user_id` foreign keys. It creates one unprovisioned account per archived contact, preserving original contact records, decision IDs, rationales, dates and immutable `decided_by` snapshots. It does not merge identities based on name or email. General migrated contacts are disabled with descriptive access roles carrying no permissions. The known opt-in Atlas Labs identities receive narrowly scoped assignment roles and no usable password. A role-name collision never changes an existing access role. Legacy tables remain read-only compatibility evidence, not a second application directory.
+
+The fictional campaign loader creates Avery Morgan, Jordan Reid and Sam Taylor directly as assignment-only accounts and records sample decisions with attributed user IDs, not authenticated actor IDs. Assignment eligibility uses current access-role permissions. Unprovisioned users cannot log in, resolve sessions or execute governance actions. Explicit administrator password provisioning and active status are required for sign-in. New interactive decisions continue to record the actual authenticated actor; historic attribution is never presented as authentication.
