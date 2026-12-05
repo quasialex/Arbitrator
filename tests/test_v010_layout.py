@@ -47,15 +47,21 @@ def test_individual_tasks_still_respect_permissions_in_dashboard(web):
     assert html.index('dashboard-queue') < html.index('Findings by severity')
 
 
-def test_governance_create_action_on_right_and_work_items_link(web):
+def test_governance_header_actions_are_separate_and_permission_aware(web):
     client,_=web
-    login_as(client, 'admin')
-    html=client.get('/governance').text
-    assert 'class="heading"' in html
-    assert 'href="/work-items/new" class="button primary"' in html
-    assert 'class="governance-utility"' in html
-    assert 'href="/work-items"' in html
-    assert html.index('href="/work-items/new"') < html.index('class="governance-utility"')
+    for username in ("admin", "viewer"):
+        login_as(client, username)
+        html=BeautifulSoup(client.get('/governance').text, "html.parser")
+        actions=html.select_one(".heading .governance-register-actions")
+        history=actions.select_one('a.button[href="/governance/actions"]')
+        assert history.get_text(strip=True) == "Decision history"
+        assert "primary" not in history["class"]
+        create=actions.select_one('a.button.primary[href="/work-items/new"]')
+        assert bool(create) == (username == "admin")
+        assert not html.select_one('.governance-utility')
+        assert not actions.select_one('a[href="/work-items"]')
+        assert html.select_one('a.nav-link[href="/work-items"]')
+        assert client.get(history["href"]).status_code == 200
 
 
 def test_assets_show_findings_not_stakeholder_team_editor(web):

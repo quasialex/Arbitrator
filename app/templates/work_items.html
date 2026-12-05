@@ -1,12 +1,12 @@
-{% extends 'base.html' %}{% from '_sort.html' import sortable %}{% block breadcrumb %}<a href="/governance">GOVERNANCE</a><span class="breadcrumb-divider">/</span>WORK ITEMS{% endblock %}
+{% extends 'base.html' %}{% from '_sort.html' import sortable %}{% from '_dashboard_tile.html' import metric_tile %}{% block breadcrumb %}<a href="/governance">GOVERNANCE</a><span class="breadcrumb-divider">/</span>WORK ITEMS{% endblock %}
 {% block content %}
 <div class="heading"><div><div class="eyebrow">GOVERNANCE REQUESTS</div><h1>Governance work items</h1><p>Review explicit governance requests, approvals and deadlines. The default view includes every work item you are authorized to see.</p></div>{% if can('governance.tasks.create') %}<a class="button primary" href="/work-items/new">+ New work item</a>{% endif %}</div>
 {% if error %}<div class="alert error">{{error}}</div>{% endif %}{% if notice %}<div class="alert success">{{notice}}</div>{% endif %}
 <div class="metric-grid work-queue-summary">
-  <a href="/work-items?bucket=mine" class="metric metric-link"><div class="metric-label">ASSIGNED TO ME</div><div class="metric-value">{{counts.mine}}</div></a>
-  <a href="/work-items?bucket=pending" class="metric metric-link"><div class="metric-label">OPEN ITEMS</div><div class="metric-value">{{counts.pending}}</div></a>
-  <a href="/work-items?bucket=approvals" class="metric metric-link"><div class="metric-label">AWAITING APPROVAL</div><div class="metric-value">{{counts.approvals}}</div></a>
-  <a href="/work-items?bucket=overdue" class="metric metric-link"><div class="metric-label">OVERDUE</div><div class="metric-value">{{counts.overdue}}</div></a>
+  {{ metric_tile('Assigned to me', counts.mine, '/work-items?bucket=mine') }}
+  {{ metric_tile('Open items', counts.pending, '/work-items?bucket=pending') }}
+  {{ metric_tile('Awaiting approval', counts.approvals, '/work-items?bucket=approvals') }}
+  {{ metric_tile('Overdue', counts.overdue, '/work-items?bucket=overdue') }}
 </div>
 <div class="tab-links">{% for key,label in [('all','All'),('pending','Open queue'),('mine','Assigned to me'),('created','Created by me'),('approvals','Awaiting approval'),('overdue','Overdue'),('history','Completed history')] %}<a href="/work-items?bucket={{key}}" class="{% if bucket==key %}chosen{% endif %}">{{label}}</a>{% endfor %}</div>
 <section class="panel data-panel"><div class="panel-top"><div><h2>Work queue</h2><p>{{paging.total}} items</p></div></div>

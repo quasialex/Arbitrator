@@ -95,6 +95,20 @@ def test_decision_events_current_outcomes_and_review_queue(web):
     assert states == {"pending_triage": 1, "remediation_requested": 1, "escalated": 0,
                       "risk_accepted": 0, "deferred": 1}
     assert sum(states.values()) == metric(page, "TRACKED FINDINGS")
+    register = soup(client, "/governance")
+    tiles = register.select(".governance-register-summary a.dashboard-tile.metric-link")
+    assert len(tiles) == 4
+    for card, label, value, bucket in zip(tiles,
+            ("UNASSIGNED FINDINGS", "PENDING TRIAGE", "FINDINGS WITH DECISIONS", "REVIEWS DUE"),
+            (1, 0, 2, 1), ("unassigned", "pending", "decided", "review_due")):
+        children = card.find_all("div", recursive=False)
+        assert len(children) == 3
+        assert all(cls in child["class"] for child, cls in zip(children,
+                   ("metric-label", "metric-value", "metric-note")))
+        assert children[0].get_text(strip=True) == label
+        assert int(children[1].get_text(strip=True)) == value
+        assert card["href"] == "/governance?bucket=" + bucket
+        assert len(soup(client, card["href"]).select("tbody a.table-primary")) == value
     assert "1 matches" in soup(client, "/governance?bucket=review_due").get_text()
     assert "2 matches" in soup(client, "/governance?bucket=decided").get_text()
     assert "0 matches" in soup(client, "/governance?bucket=pending").get_text()
@@ -217,7 +231,12 @@ def test_governance_default_all_and_both_summaries_share_authorized_scope(web):
         assert overview.select_one('a.nav-link[href="/work-items"]').get_text(strip=True) == "Governance work"
         assert overview.select_one('a.nav-link[href="/governance"]').get_text(strip=True) == "Governance register"
         dashboard_cards = overview.select(".dashboard-queue-metrics .dashboard-tile")
-        queue_cards = queue.select(".work-queue-summary .metric")
+        queue_cards = queue.select(".work-queue-summary a.dashboard-tile.metric-link")
+        for card in queue_cards:
+            children = card.find_all("div", recursive=False)
+            assert len(children) == 2
+            assert "metric-value" in children[0]["class"]
+            assert "metric-label" in children[1]["class"]
         expected_links = ["/work-items?bucket=" + bucket for bucket in ("mine", "pending", "approvals", "overdue")]
         assert [card["href"] for card in dashboard_cards] == [card["href"] for card in queue_cards] == expected_links
         assert [int(card.select_one(".metric-value").get_text(strip=True)) for card in dashboard_cards] == expected

@@ -149,7 +149,7 @@
 .dashboard-panels .severity-row{min-height:49px;margin-bottom:0;}
 .dashboard-panels .latest-finding{min-height:49px;padding:10px 0;}
 .dashboard-panels .panel{align-self:stretch;}
-.governance-utility{display:flex;justify-content:flex-start;margin:-15px 0 20px;}
+
 .brand{letter-spacing:1.1px;}
 .nav-icon{overflow:visible;}
 @media(max-width:900px){.dashboard-queue-body{grid-template-columns:1fr;gap:12px;}}
@@ -448,22 +448,27 @@ textarea {resize:vertical;max-width:100%;box-sizing:border-box;}
 .dashboard-queue-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:1050px){.dashboard-queue-metrics,.metric-grid.work-queue-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* One visual and interaction contract for every overview statistic. */
-.dashboard-summary-grid,.dashboard-outcome-grid,.dashboard-queue-metrics{gap:12px;grid-auto-rows:1fr}
+.dashboard-summary-grid,.dashboard-outcome-grid,.dashboard-queue-metrics,.work-queue-summary{gap:12px;grid-auto-rows:1fr}
 .dashboard-queue-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
 .dashboard-outcomes,.dashboard-queue{padding:22px 24px}
-.dashboard-outcomes .dashboard-tile,.dashboard-queue .dashboard-tile,.dashboard-summary-grid .dashboard-tile{
+.dashboard-outcomes .dashboard-tile,.dashboard-queue .dashboard-tile,.dashboard-summary-grid .dashboard-tile,.work-queue-summary .dashboard-tile{
   display:grid;grid-template-rows:32px minmax(28px,auto);align-content:center;justify-items:center;
   gap:4px;min-width:0;min-height:104px;padding:14px 12px;text-align:center;
 }
 .dashboard-summary-grid .dashboard-tile{grid-template-rows:minmax(28px,auto) 32px minmax(28px,auto);min-height:128px}
 .dashboard-tile .metric-label{align-self:center;line-height:1.4;overflow-wrap:anywhere;letter-spacing:.9px;font-size:10px}
 .dashboard-summary-grid .dashboard-tile .metric-note{align-self:start;line-height:1.4;overflow-wrap:anywhere;font-size:11px}
-.dashboard-summary-grid .dashboard-tile .metric-value,.dashboard-outcome-grid .dashboard-tile .metric-value,.dashboard-queue .dashboard-tile .metric-value{
+.dashboard-summary-grid .dashboard-tile .metric-value,.dashboard-outcome-grid .dashboard-tile .metric-value,.dashboard-queue .dashboard-tile .metric-value,.work-queue-summary .dashboard-tile .metric-value{
   margin:0;font-size:26px;font-weight:750;line-height:1.2;font-variant-numeric:tabular-nums;align-self:center;
 }
 a.dashboard-tile{transition:background-color .15s ease,border-color .15s ease,box-shadow .15s ease,transform .15s ease}
 a.dashboard-tile:hover,[data-theme="dark"] a.dashboard-tile:hover{background:var(--bg);border-color:var(--blue);box-shadow:0 3px 12px rgba(52,111,197,.1);transform:translateY(-1px)}
 a.dashboard-tile:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 @media(max-width:1050px){.dashboard-queue-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:560px){.dashboard-outcomes,.dashboard-queue{padding:16px}.dashboard-summary-grid,.dashboard-outcome-grid,.dashboard-queue-metrics{gap:8px}.dashboard-tile .metric-label{letter-spacing:.4px}}
+@media(max-width:560px){.dashboard-outcomes,.dashboard-queue{padding:16px}.dashboard-summary-grid,.dashboard-outcome-grid,.dashboard-queue-metrics,.work-queue-summary{gap:8px}.dashboard-tile .metric-label{letter-spacing:.4px}}
 @media(prefers-reduced-motion:reduce){a.dashboard-tile{transition:none}a.dashboard-tile:hover,[data-theme="dark"] a.dashboard-tile:hover{transform:none}}
+/* Register uses the same contextual tiles as the overview; actions have independent targets. */
+.governance-register-actions{flex-shrink:0;justify-content:flex-end;align-items:center}
+.governance-register-actions .button{white-space:nowrap}
+.governance-register-actions .button:not(.primary){background:var(--white)}
+@media(max-width:1050px){.governance-register-actions{flex-shrink:1;justify-content:flex-start}}
