@@ -84,3 +84,7 @@ Never commit credentials, access tokens or production scan data. A saved connect
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development and testing conventions and [SECURITY.md](SECURITY.md) for responsible vulnerability reporting. Arbitrator is distributed under the [MIT License](LICENSE).
+
+### Governance roles and work queue
+
+New installations have seven configurable default roles: Administrator, Security Analyst, Security Manager, Governance Analyst, Governance Manager, Business Representative, and Read-only Viewer. Submit a governance work item to the shared queue without selecting an assignee; an optional eligible user or role expresses responsibility. Shared queue access and approval are independent capabilities. Administrators may create custom delegated approvers. Existing custom/referenced roles are preserved during upgrade; review role grants before operating the shared queue. See [architecture](docs/ARCHITECTURE.md#shared-governance-work-queue-and-access-roles).
