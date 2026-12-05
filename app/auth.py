@@ -9,7 +9,7 @@ import secrets
 from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
-from app.models import AccessRole, RolePermission, UserAccount, UserRole, LoginSession, utcnow
+from app.models import AccessRole, RolePermission, UserAccount, UserRole, LoginSession, GovernanceWorkItem, GovernanceWorkEvent, utcnow
 
 PERMISSIONS = {
   'dashboard.read': 'View overview and summary metrics',
@@ -29,17 +29,18 @@ PERMISSIONS = {
   'governance.read': 'View governance queue and outcomes',
   'governance.approve': 'Record governance decisions',
   'governance.directory': 'Manage decision-maker contacts and role catalog',
-  'governance.tasks.read': 'View governance work items',
+  'governance.tasks.read': 'View own requests and assigned work items',
+  'governance.tasks.queue': 'Access the shared governance work queue',
   'governance.tasks.create': 'Create and route governance work items',
-  'governance.tasks.resolve': 'Work on assigned escalation and remediation reviews',
-  'governance.tasks.approve': 'Approve or reject assigned risk requests',
+  'governance.tasks.resolve': 'Review governance work items and complete escalation/remediation reviews',
+  'governance.tasks.approve': 'Approve or reject risk requests',
   'governance.tasks.manage': 'Manage and cancel governance work items',
   'accounts.manage': 'Create accounts, set roles and manage role permissions',
   'integrations.manage': 'Configure and test organization-wide external connectors',
 }
 READ = {'dashboard.read','assessments.read','imports.read','observations.read','findings.read',
         'assets.read','teams.read','routing.read','governance.read','governance.tasks.read'}
-DEFAULT_ROLES = {
+LEGACY_ROLES = {
  'Read-only Viewer': READ,
  'Offensive Security Analyst': READ | {'assessments.write','imports.write','governance.tasks.create','governance.tasks.resolve'},
  'Offensive Security Manager': READ | {'assessments.write','imports.write','findings.assign','governance.tasks.resolve','integrations.manage'},
@@ -48,18 +49,84 @@ DEFAULT_ROLES = {
  'Governance Approver': READ | {'governance.approve','governance.tasks.approve'},
  'Governance Manager': READ | {'governance.approve','findings.assign','teams.write','routing.write','governance.directory','governance.tasks.create','governance.tasks.manage','governance.tasks.resolve','governance.tasks.approve','integrations.manage'},
  'Business Representative': READ | {'governance.tasks.resolve'},
- 'Administrator': set(PERMISSIONS),
+ 'Administrator': set(PERMISSIONS) - {'governance.tasks.queue'},
 }
+# New installations have a smaller default catalog; custom roles remain editable.
+DEFAULT_ROLES = {
+    'Read-only Viewer': READ,
+    'Security Analyst': READ | {'assessments.write', 'imports.write', 'governance.tasks.create', 'governance.tasks.resolve'},
+    'Security Manager': READ | {'assessments.write', 'imports.write', 'findings.assign', 'assets.write',
+                                'governance.tasks.create', 'governance.tasks.resolve', 'integrations.manage'},
+    'Governance Analyst': READ | {'governance.tasks.queue', 'governance.tasks.create', 'governance.tasks.resolve'},
+    'Governance Manager': LEGACY_ROLES['Governance Manager'] | {'governance.tasks.queue'},
+    'Business Representative': READ | {'governance.tasks.resolve'},
+    'Administrator': set(PERMISSIONS),
+}
+ROLE_DESCRIPTIONS = {
+    'Read-only Viewer': 'Read-only access to authorized information',
+    'Security Analyst': 'Import assessments, investigate findings and submit requests',
+    'Security Manager': 'Oversee security assessments, assets and remediation ownership',
+    'Governance Analyst': 'Review and triage requests in the shared governance queue',
+    'Governance Manager': 'Manage governance workflow and authorize risk decisions',
+    'Business Representative': 'Provide business context and complete assigned reviews',
+    'Administrator': 'Manage platform configuration, accounts and permissions',
+}
+
 COOKIE_NAME = 'agp_session'
 SESSION_HOURS = 8
 
 def seed_roles(session: Session) -> None:
-    """Only create defaults once; subsequent admin edits are never overwritten."""
-    if session.scalar(select(AccessRole.id).limit(1)) is not None: return
-    for name, permissions in DEFAULT_ROLES.items():
-        role=AccessRole(name=name, description=f'Initial {name} role')
-        role.permissions=[RolePermission(permission=p) for p in sorted(permissions)]
-        session.add(role)
+    """Seed new installations; upgrade only recognizable untouched defaults.
+
+    Preserve customized roles, all assigned role IDs and existing permission
+    grants. An existing organization's changed roles require explicit review.
+    """
+    roles = {r.name: r for r in session.scalars(select(AccessRole).options(
+        selectinload(AccessRole.permissions))).all()}
+    if not roles:
+        for name, permissions in DEFAULT_ROLES.items():
+            role = AccessRole(name=name, description=ROLE_DESCRIPTIONS[name])
+            role.permissions = [RolePermission(permission=p) for p in sorted(permissions)]
+            session.add(role)
+        session.commit()
+        return
+    for name, previous in LEGACY_ROLES.items():
+        role = roles.get(name)
+        if not role or role.description != f'Initial {name} role':
+            continue
+        if {p.permission for p in role.permissions} != previous:
+            continue
+        referenced = session.scalar(select(UserRole.id).where(UserRole.role_id == role.id).limit(1))
+        task = session.scalar(select(GovernanceWorkItem.id).where(GovernanceWorkItem.assignee_role_id == role.id).limit(1))
+        # Historical assignment changes retain role IDs in audit notes.
+        history = session.scalar(select(GovernanceWorkEvent.id).where(
+            GovernanceWorkEvent.event == 'reassigned',
+            GovernanceWorkEvent.note.contains(f'role:{role.id}')
+        ).limit(1))
+        used = bool(referenced or task or history)
+        if name in {'Offensive Security Analyst', 'Offensive Security Manager'}:
+            renamed = name.replace('Offensive ', '', 1)
+            if renamed not in roles:
+                role.name = renamed
+                role.description = ROLE_DESCRIPTIONS[renamed]
+                if not used:
+                    role.permissions.extend(RolePermission(permission=p) for p in sorted(DEFAULT_ROLES[renamed] - previous))
+        elif name in {'Governance Approver', 'Security Specialist'}:
+            # Remove only unused, unmodified defaults. Retain every referenced
+            # role as a configurable legacy role, including historical items.
+            if not used:
+                session.delete(role)
+            else:
+                role.description = 'Retained legacy role; review permissions explicitly before consolidation'
+                if name == 'Governance Approver':
+                    role.permissions.append(RolePermission(permission='governance.tasks.queue'))
+        elif name in {'Governance Analyst', 'Governance Manager', 'Administrator'}:
+            role.permissions.append(RolePermission(permission='governance.tasks.queue'))
+            if not used:
+                for grant in list(role.permissions):
+                    if grant.permission not in DEFAULT_ROLES[name]:
+                        role.permissions.remove(grant)
+            role.description = ROLE_DESCRIPTIONS[name]
     session.commit()
 
 

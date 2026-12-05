@@ -15,7 +15,7 @@
       <div class="nav-label">WORKSPACE</div>
       <nav aria-label="Main navigation">
         {% if can("dashboard.read") %}<a href="/" class="nav-link {% if active=='dashboard' %}active{% endif %}"><svg class="nav-icon" aria-hidden="true"><use href="/static/icons.svg#dashboard"/></svg> Overview</a>{% endif %}
-        {% if can("governance.tasks.read") %}<a href="/work-items" class="nav-link {% if active=='work-items' %}active{% endif %}"><svg class="nav-icon" aria-hidden="true"><use href="/static/icons.svg#inbox"/></svg> My work</a>{% endif %}
+        {% if can("governance.tasks.read") %}<a href="/work-items" class="nav-link {% if active=='work-items' %}active{% endif %}"><svg class="nav-icon" aria-hidden="true"><use href="/static/icons.svg#inbox"/></svg> {% if can("governance.tasks.queue") or can("governance.tasks.manage") %}Governance work{% else %}My work{% endif %}</a>{% endif %}
         {% if can("assessments.read") %}<a href="/assessments" class="nav-link {% if active=='assessments' %}active{% endif %}"><svg class="nav-icon" aria-hidden="true"><use href="/static/icons.svg#clipboard"/></svg> Assessments</a>{% endif %}
         {% if can("findings.read") %}<a href="/findings" class="nav-link {% if active=='findings' %}active{% endif %}"><svg class="nav-icon" aria-hidden="true"><use href="/static/icons.svg#search"/></svg> Findings</a>{% endif %}
         {% if can("observations.read") %}<a href="/observations" class="nav-link {% if active=='observations' %}active{% endif %}"><svg class="nav-icon" aria-hidden="true"><use href="/static/icons.svg#file"/></svg> Observations</a>{% endif %}

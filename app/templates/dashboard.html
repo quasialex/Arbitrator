@@ -24,13 +24,13 @@
 {% if can('governance.tasks.read') %}
 <section class="panel dashboard-queue" aria-labelledby="dashboard-work-title">
   <div class="panel-top dashboard-queue-header">
-    <div><h2 id="dashboard-work-title">My work</h2><p>{% if can('governance.tasks.manage') %}Your assignments and the managed governance queue{% else %}Your current governance workload{% endif %}</p></div>
+    <div><h2 id="dashboard-work-title">My work</h2><p>{% if (can('governance.tasks.manage') or can('governance.tasks.queue')) %}Your assignments and the managed governance queue{% else %}Your current governance workload{% endif %}</p></div>
     <a class="text-link" href="/work-items?bucket=mine">View my work →</a>
   </div>
   <div class="dashboard-queue-metrics" aria-label="Your work summary">
     <a href="/work-items?bucket=mine" class="dashboard-queue-metric"><strong>{{ task_counts.mine }}</strong><span>Assigned to me</span></a>
-    <a href="/work-items?bucket=approvals" class="dashboard-queue-metric"><strong>{{ task_counts.approvals }}</strong><span>Awaiting approval{% if can('governance.tasks.manage') %} (all){% endif %}</span></a>
-    <a href="/work-items?bucket=overdue" class="dashboard-queue-metric"><strong>{{ task_counts.overdue }}</strong><span>Overdue{% if can('governance.tasks.manage') %} (all){% endif %}</span></a>
+    <a href="/work-items?bucket=approvals" class="dashboard-queue-metric"><strong>{{ task_counts.approvals }}</strong><span>Awaiting approval{% if (can('governance.tasks.manage') or can('governance.tasks.queue')) %} (all){% endif %}</span></a>
+    <a href="/work-items?bucket=overdue" class="dashboard-queue-metric"><strong>{{ task_counts.overdue }}</strong><span>Overdue{% if (can('governance.tasks.manage') or can('governance.tasks.queue')) %} (all){% endif %}</span></a>
   </div>
 </section>
 {% endif %}

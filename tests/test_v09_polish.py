@@ -4,7 +4,7 @@ from pathlib import Path
 from sqlalchemy import select
 from test_v06_auth import web, login_as
 from test_v08_features import load_finding
-from app.models import AccessRole, GovernanceWorkItem
+from app.models import UserAccount, GovernanceWorkItem
 from app.governance_tasks import create_work_item
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,11 +43,11 @@ def test_own_work_preview_only_shows_assigned_work(web):
     client, factory = web
     fid = load_finding(factory)
     with factory() as db:
-        role = db.scalar(select(AccessRole).where(AccessRole.name == 'Governance Approver'))
+        user_id = db.scalar(select(UserAccount.id).where(UserAccount.username == 'approver'))
         due = (date.today() + timedelta(days=3)).isoformat()
         item = create_work_item(db, finding_id=fid, kind='risk_approval',
             title='Review governance exception before deadline', description='Review synthetic request',
-            assignee_role_id=role.id, assignee_user_id=None,
+            assignee_role_id=None, assignee_user_id=user_id,
             created_by_id=1, due_date=due)
         item_id = item.id
     login_as(client, 'admin')

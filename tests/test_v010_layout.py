@@ -4,7 +4,7 @@ from pathlib import Path
 from sqlalchemy import select
 from test_v06_auth import web, login_as
 from test_v08_features import load_finding
-from app.models import Asset, AccessRole
+from app.models import Asset, UserAccount
 from app.governance_tasks import create_work_item
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,14 +28,14 @@ def test_overview_layout_and_branding(web):
     assert '+ New assessment' in client.get('/assessments').text
 
 
-def test_role_scoped_tasks_still_respect_permissions_in_dashboard(web):
+def test_individual_tasks_still_respect_permissions_in_dashboard(web):
     client, factory = web
     fid = load_finding(factory)
     with factory() as db:
-        role = db.scalar(select(AccessRole).where(AccessRole.name == 'Governance Approver'))
+        user_id = db.scalar(select(UserAccount.id).where(UserAccount.username == 'approver'))
         create_work_item(db, finding_id=fid, kind='risk_approval',
                          title='Review risk exception', description='Fixture',
-                         assignee_role_id=role.id, assignee_user_id=None,
+                         assignee_role_id=None, assignee_user_id=user_id,
                          created_by_id=1, due_date=(date.today()+timedelta(days=2)).isoformat())
     login_as(client, 'viewer')
     assert 'Review risk exception' not in client.get('/').text

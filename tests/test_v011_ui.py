@@ -4,7 +4,7 @@ from pathlib import Path
 from sqlalchemy import select
 from test_v06_auth import web, login_as
 from test_v08_features import load_finding
-from app.models import AccessRole
+from app.models import UserAccount
 from app.governance_tasks import create_work_item
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,10 +14,10 @@ def test_dashboard_three_clickable_work_counters_without_preview(web):
     client, factory = web
     fid = load_finding(factory)
     with factory() as db:
-        role = db.scalar(select(AccessRole).where(AccessRole.name == 'Governance Approver'))
+        user_id = db.scalar(select(UserAccount.id).where(UserAccount.username == 'approver'))
         create_work_item(db, finding_id=fid, kind='risk_approval',
                          title='Private risk review title', description='Sensitive synthetic note',
-                         assignee_role_id=role.id, assignee_user_id=None, created_by_id=1,
+                         assignee_role_id=None, assignee_user_id=user_id, created_by_id=1,
                          due_date=(date.today() + timedelta(days=3)).isoformat())
     login_as(client, 'approver')
     html = client.get('/').text

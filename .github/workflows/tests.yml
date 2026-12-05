@@ -42,6 +42,13 @@ jobs:
         run: python -m scripts.evaluate_core --runs 3 --output docs/evidence/core_ci.json
       - name: Verify SQLite restore
         run: python -m scripts.verify_sqlite_backup --output docs/evidence/backup_ci.json
+      - name: Audit resolved Python dependencies
+        run: |
+          mkdir -p docs/evidence
+          python -m pip freeze --exclude-editable > docs/evidence/dependencies_ci.txt
+          python -m venv "$RUNNER_TEMP/arbitrator-audit"
+          "$RUNNER_TEMP/arbitrator-audit/bin/python" -m pip install 'pip-audit>=2.9,<3'
+          "$RUNNER_TEMP/arbitrator-audit/bin/python" -m pip_audit --strict --no-deps --disable-pip -r docs/evidence/dependencies_ci.txt --format json --output docs/evidence/dependency_audit_ci.json
       - name: Verify source archive cleanliness
         run: python -m compileall -q app scripts
       - name: Upload evidence
@@ -63,3 +70,5 @@ jobs:
             docs/evidence/context_assisted_ci.json
             docs/evidence/core_ci.json
             docs/evidence/backup_ci.json
+            docs/evidence/dependencies_ci.txt
+            docs/evidence/dependency_audit_ci.json
