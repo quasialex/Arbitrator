@@ -81,7 +81,6 @@ def test_account_breadcrumbs_and_retired_contact_routes(web):
         "/admin/users": (1, "ACCOUNTS & PERMISSIONS"),
         "/admin/roles": (2, "ACCESS ROLES"),
         "/admin/users/new": (2, "NEW ACCOUNT"),
-        "/admin/connectors": (2, "CONNECTOR STATUS"),
         "/account/password": (2, "PASSWORD"),
         "/integrations": (2, "ORGANIZATION INTEGRATIONS"),
     }
@@ -93,6 +92,9 @@ def test_account_breadcrumbs_and_retired_contact_routes(web):
         assert len(crumb.select(".breadcrumb-divider")) == count
         assert crumb.get_text(" ", strip=True).endswith(final_label)
         assert all(separator.get_text(strip=True) == "/" for separator in crumb.select(".breadcrumb-divider"))
+    connector_redirect = client.get("/admin/connectors", follow_redirects=False)
+    assert connector_redirect.status_code == 303
+    assert connector_redirect.headers["location"] == "/integrations"
     for old, new in (("/ownership/approvers", "/admin/users"), ("/ownership/roles", "/admin/roles")):
         redirect = client.get(old, follow_redirects=False)
         assert redirect.status_code == 303

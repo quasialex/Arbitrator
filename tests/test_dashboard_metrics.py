@@ -175,7 +175,6 @@ def test_shared_forms_constrain_textarea_width_and_keep_paired_fields_bounded():
         "assessments.html": "scope",
         "finding_detail.html": "rationale",
         "imports.html": "tag_filters",
-        "roles.html": "description",
         "work_item_new.html": "description",
         "work_item_detail.html": "rationale",
         "asset_detail.html": "rationale",
@@ -183,6 +182,10 @@ def test_shared_forms_constrain_textarea_width_and_keep_paired_fields_bounded():
     for name, field in expected.items():
         page = BeautifulSoup((root / "app/templates" / name).read_text(), "html.parser")
         assert page.select_one(f'form.upload-form textarea[name="{field}"]'), name
+    # The canonical access-role forms use a bounded single-line description.
+    for name in ("admin_roles.html", "admin_role_edit.html"):
+        page = BeautifulSoup((root / "app/templates" / name).read_text(), "html.parser")
+        assert page.select_one('form.upload-form input[name="description"][maxlength="350"]'), name
     # Catch any new page that bypasses the shared form containment.
     for path in (root / "app/templates").glob("*.html"):
         page = BeautifulSoup(path.read_text(), "html.parser")
