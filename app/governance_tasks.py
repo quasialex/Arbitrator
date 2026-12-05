@@ -126,6 +126,8 @@ def create_work_item(session: Session, *, finding_id: int, kind: str, title: str
     if not session.get(Finding, finding_id): raise ValueError("Finding not found")
     creator = session.get(UserAccount, created_by_id)
     if not creator or not creator.is_active: raise ValueError("Active creator required")
+    if not {"governance.tasks.read", "governance.tasks.create"} <= account_permissions(creator):
+        raise PermissionError("Cannot create work items")
     validate_assignment(session, kind, assignee_user_id, assignee_role_id)
     title = title.strip(); description = description.strip()
     if not 4 <= len(title) <= 240: raise ValueError("Title must contain 4–240 characters")
@@ -145,6 +147,8 @@ def update_work_item(session: Session, *, item_id: int, actor_id: int, permissio
                      status: str, rationale: str, review_date: str = "") -> GovernanceWorkItem:
     item = session.get(GovernanceWorkItem,item_id)
     if not item: raise ValueError("Work item not found")
+    if not can_view_work_item(session, item, actor_id, permissions):
+        raise PermissionError("Work item not available to you")
     if status not in TRANSITIONS.get(item.status, set()):
         raise ValueError("Invalid work item transition")
     if item.kind == 'risk_approval' and status == 'completed':
