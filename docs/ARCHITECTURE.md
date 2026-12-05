@@ -149,3 +149,23 @@ The grouped asset register currently loads source assets and identity review eve
 ## Vulnerability scoring and provenance
 
 Normalized primary CVSS base score/version/vector, CWE and reported severity are nullable attributes of Finding and Observation, not of the source-wide vulnerability definition: the same plugin can be assessed differently on different assets or at different times. The current finding summary reflects the latest imported observation (not a verified remediation); individual observations retain immutable historical scoring. All normalized supplied base ratings and raw source scoring where available remain in observation metadata. An additive SQLite migration introduces nullable columns and a numeric score index on findings without rewriting historical severity or assigning invented scores. Reimports may populate the new fields; old observations remain unscored unless originally recorded. Score and CWE metadata are not new fingerprint inputs and do not alter correlation truth or automatic ownership decisions. Observation deduplication includes scoring context so distinct scoring revisions are retained.
+
+## Shared governance work queue and access roles
+
+The default workflow is submission to the shared governance queue. Both nullable assignee columns are NULL for a shared request; an explicitly assigned user or role remains a responsibility marker. No schema migration is necessary. A requester with work-item read/create can submit and view their own requests. An assigned account or role member has scoped read access. The new `governance.tasks.queue` capability together with `governance.tasks.read` allows authorized queue operators to see all requests, independent of assignment. `governance.tasks.manage` retains manager scope. Queue access alone does not permit status changes. `governance.tasks.resolve` permits escalation/remediation-review completion and, for shared-queue operators, risk-request triage. `governance.tasks.approve` permits risk approval/rejection. Management permits cancellation/reassignment; only approved risk requests record an authenticated risk acceptance subject to owner, rationale and review-date requirements. Technical finding status is independent.
+
+| Default role | Responsibility |
+|---|---|
+| Administrator | All platform capabilities |
+| Security Analyst | Import results, investigate findings and submit governance requests |
+| Security Manager | Security assessment oversight, asset classification and remediation ownership |
+| Governance Analyst | Shared queue review and triage, no risk approval by default |
+| Governance Manager | Shared queue management and risk authorization |
+| Business Representative | Business context and explicitly assigned review work |
+| Read-only Viewer | Read access, without work-item mutation or shared queue access |
+
+Custom role names are not security claims: explicit grants are checked. Delegated approval can be configured independently of governance management. This is not a mandatory two-person approval policy; a sufficiently privileged user can submit and decide, and administrators retain full authority. Assignment does not revoke a queue operator's authorized decision capability. Shared queue visibility is organization-wide in this single-organization platform; it is not tenant isolation.
+
+Startup recognizes untouched old defaults by both original description and exact capability set. It renames Offensive Security Analyst/Manager in place when there is no name collision, preserves referenced IDs and existing privileges, and explicitly grants shared queue access to untouched governance/admin defaults (including retained Governance Approver). Unused, unmodified redundant roles without user/work-item/history references are removed; unused old defaults can be aligned to the new catalog. Modified/custom roles and name collisions are preserved for explicit administrative review. The changes do not erase user accounts, findings, work items, or decision history. Existing permissions intentionally may differ from fresh-install defaults. Take a backup before upgrade, and review role grants before enabling the queue for existing users. Re-running startup does not regrant permissions removed from migrated roles.
+
+A compare-and-set on work-item status and updated timestamp protects a single request's transition/reassignment and audit recording in a single transaction. A stale competing approval is rejected; failed decision validation rolls back the status change. Independent requests for the same finding and direct governance decisions are not globally serialized.
