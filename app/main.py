@@ -1324,7 +1324,7 @@ def work_items_page(request: Request,bucket: str='',sort: str='due', direction: 
 
 @app.get('/work-items/new',response_class=HTMLResponse)
 def new_work_item_page(request:Request,finding_id:int=0,session:Session=Depends(get_session)):
-    if 'governance.tasks.create' not in request.state.permissions: raise HTTPException(403,'Cannot create work items')
+    if not {'governance.tasks.read', 'governance.tasks.create'} <= request.state.permissions: raise HTTPException(403,'Cannot create work items')
     users, roles = assignment_options(session)
     return page(request,'work_item_new.html',finding_id=finding_id,
        findings=session.scalars(select(Finding).options(joinedload(Finding.vulnerability)).order_by(Finding.id.desc())).all(),
@@ -1336,7 +1336,7 @@ def new_work_item_page(request:Request,finding_id:int=0,session:Session=Depends(
 def new_work_item(request:Request,finding_id:int=Form(...),kind:str=Form(...),title:str=Form(...),
         description:str=Form(default=''),assignee:str=Form(default='queue'),due_date:str=Form(...),
         session:Session=Depends(get_session)):
-    if 'governance.tasks.create' not in request.state.permissions: raise HTTPException(403,'Cannot create work items')
+    if not {'governance.tasks.read', 'governance.tasks.create'} <= request.state.permissions: raise HTTPException(403,'Cannot create work items')
     try:
         uid,rid=parse_assignee(assignee)
     except ValueError:
@@ -1344,6 +1344,7 @@ def new_work_item(request:Request,finding_id:int=Form(...),kind:str=Form(...),ti
     try:
         item=create_work_item(session,finding_id=finding_id,kind=kind,title=title,description=description,
             assignee_user_id=uid,assignee_role_id=rid,due_date=due_date,created_by_id=request.state.current_user.id)
+    except PermissionError as exc: raise HTTPException(403,str(exc)) from None
     except ValueError as exc:
         return redirect_to('/work-items/new',error=str(exc))
     return redirect_to(f'/work-items/{item.id}')
