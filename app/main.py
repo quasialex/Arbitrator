@@ -91,7 +91,7 @@ async def protect_responses(request: Request, call_next):
 
 def require_csrf(request: Request, csrf_token: str = Form(...)):
     expected=getattr(request.state,'csrf_token','')
-    if not expected or not secrets.compare_digest(expected,csrf_token):
+    if not expected or len(csrf_token) != len(expected) or not csrf_token.isascii() or not secrets.compare_digest(expected,csrf_token):
         raise HTTPException(403,'Invalid CSRF token')
 
 
