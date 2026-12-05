@@ -38,3 +38,9 @@ Capture the CI summary, coverage output and a sanitized screenshot of the real a
 ## Open academic evidence
 
 Actual code/output screenshots, updated security and deployment validation, current final coverage, verified tags/releases, exact course instructions and relevant academic citations. Keep security limitations and mocked connector scope explicit. Unit 6 requires integration, quantitative and qualitative evidence and deployment documentation; collect those during the next milestone rather than inventing results.
+
+## First hardening increment — verified December 5, 2026
+
+[CI run #86](https://github.com/quasialex/Arbitrator/actions/runs/47527013274), PR #27 head 4f5f4c8cfb1683eee37f885201a81ad6e611c405, passed both Python versions with **359 tests**, 78% statement coverage (3,591 statements; Python 3.11: 789 missed; Python 3.12: 777 missed). Initial run #84 failed during collection because of a syntax error; #85 had 349 passes and one authorization-order assertion failure. Manual browser validation also exposed the login referrer-policy conflict. The correction addressed both issues; additional header-based tests, manual login retest and CI enabled merging PR #27. The lower aggregate percentage reflects a larger codebase and is not evidence that every security path is exercised.
+
+The shared governance queue increment adds capability-based queue access, optional responsibility markers, seven default roles, non-destructive migration for referenced/custom roles, compare-and-set task transitions and resolved dependency auditing. Record actual test/audit results after CI; deployment validation and final release are separate pending milestones.
