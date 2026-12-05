@@ -864,6 +864,23 @@ def governance_queue(request: Request, bucket: str = "all", page_num: int = 1, p
                 bucket=bucket, link=lambda **kw: page_href(request, **kw), today=date.today().isoformat(), active="governance")
 
 
+@app.get("/governance/actions", response_class=HTMLResponse)
+def governance_actions(request: Request, page_num: int = 1, page_size: int = 10,
+                       sort: str = "date", direction: str = "desc",
+                       session: Session = Depends(get_session)):
+    """Read-only history: one row per recorded decision, including superseded decisions."""
+    stmt = select(GovernanceDecision).join(Finding).join(Vulnerability).options(
+        joinedload(GovernanceDecision.finding).joinedload(Finding.vulnerability),
+        joinedload(GovernanceDecision.finding).joinedload(Finding.asset))
+    stmt, sorting = ordered(stmt, sort, direction, {
+        "date": GovernanceDecision.created_at, "finding": func.lower(Vulnerability.title),
+        "action": GovernanceDecision.action, "actor": func.lower(GovernanceDecision.decided_by),
+    }, default_key="date", tie=GovernanceDecision.id)
+    rows, paging = paginate(session, stmt, page_num, page_size)
+    return page(request, "governance_actions.html", decisions=rows, paging=paging, sorting=sorting,
+                link=lambda **kw: page_href(request, **kw), active="governance")
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "version": "0.19.0"}

@@ -46,6 +46,7 @@ ROUTE_PERMISSIONS = {
     "POST /findings/{finding_id}/servicenow/create": ("findings.assign", "governance.approve"),
     "POST /findings/{finding_id}/servicenow/sync": ("findings.assign", "governance.approve"),
     "GET /governance": ("governance.read",),
+    "GET /governance/actions": ("governance.read",),
     "GET /admin/sample-data": ("accounts.manage",),
     "POST /admin/sample-data": ("accounts.manage",),
     "GET /admin/users": ("accounts.manage",),

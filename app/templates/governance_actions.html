@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% from "_sort.html" import sortable %}
+{% block breadcrumb %}<a href="/governance">GOVERNANCE REGISTER</a><span class="breadcrumb-divider">/</span>DECISION HISTORY{% endblock %}
+{% block content %}
+<div class="heading"><div><div class="eyebrow">GOVERNANCE AUDIT HISTORY</div><h1>Governance actions</h1><p>Historical decisions, including decisions superseded by later outcomes. Each row represents one recorded event.</p></div><a class="button" href="/governance">Governance register</a></div>
+<section class="panel data-panel"><div class="panel-top"><div><h2>Decision history</h2><p>{{ paging.total }} decision events</p></div></div>
+<table><thead><tr><th>{{ sortable('DATE','date',sorting,link) }}</th><th>{{ sortable('FINDING','finding',sorting,link) }}</th><th>{{ sortable('DECISION','action',sorting,link) }}</th><th>{{ sortable('RECORDED BY','actor',sorting,link) }}</th><th>RATIONALE</th><th>REVIEW DATE</th></tr></thead><tbody>
+{% for d in decisions %}<tr data-decision-id="{{ d.id }}"><td>{{ d.created_at.strftime('%Y-%m-%d %H:%M') }} UTC<span class="muted-line">#{{ d.id }}</span></td><td>{% if can('findings.read') %}<a class="table-primary" href="/findings/{{ d.finding_id }}">{{ d.finding.vulnerability.title }}</a>{% else %}<strong>{{ d.finding.vulnerability.title }}</strong>{% endif %}<span class="muted-line">{{ d.finding.asset.display_name }}</span></td><td>{{ d.action|replace('_',' ')|title }}</td><td>{{ d.decided_by }}{% if d.actor_user_id is none %}<span class="muted-line">Legacy decision record</span>{% endif %}</td><td class="paragraph">{{ d.rationale }}</td><td>{{ d.review_date or '—' }}</td></tr>
+{% else %}<tr><td class="empty-cell" colspan="6">No governance decisions recorded.</td></tr>{% endfor %}
+</tbody></table>{% include "_pager.html" %}</section>
+{% endblock %}
