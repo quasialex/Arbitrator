@@ -22,7 +22,7 @@ from app.connectors import (ConnectorError, has_tenable_credentials, save_tenabl
     delete_tenable_credentials, export_tenable_vulnerabilities, check_tenable_connection, check_servicenow_connection, connection_check, record_connection_check, clear_connection_check,
     has_servicenow_credentials, save_servicenow_credentials, _connector_row, _read_credentials, read_servicenow_credentials, _fernet)
 from app.models import (Asset, Finding, Vulnerability, Observation, GovernanceDecision,
-                        ImportBatch, Assessment, Engagement, Owner, DecisionMaker, AssetTeam, GovernanceRole, RoutingRule, UserAccount, AccessRole, UserRole, LoginSession, GovernanceWorkItem, GovernanceWorkEvent, UserPreference, UserConnectorCredential, ServiceNowGroupMapping, ServiceNowIncidentLink, ServiceNowSyncRecord)
+                        ImportBatch, Assessment, Engagement, Owner, AssetTeam, RoutingRule, UserAccount, AccessRole, UserRole, LoginSession, GovernanceWorkItem, GovernanceWorkEvent, UserPreference, UserConnectorCredential, ServiceNowGroupMapping, ServiceNowIncidentLink, ServiceNowSyncRecord)
 from app.services import import_findings, create_assessment
 from app.correlation import find_candidates
 from app.asset_identity import identity_candidates, identity_history, confirmed_asset_ids, review_identity, logical_assets
@@ -32,22 +32,23 @@ from app.auth import (COOKIE_NAME, PERMISSIONS, seed_roles, hash_password, verif
                       login, revoke_session, resolve_session, assign_roles, update_role)
 import secrets
 import json
-from app.governance_tasks import KINDS, OPEN_STATUSES, create_work_item, update_work_item, task_assigned, reassign_work_item, allowed_work_statuses
+from app.governance_tasks import KINDS, OPEN_STATUSES, create_work_item, update_work_item, task_assigned, reassign_work_item, allowed_work_statuses, shared_queue_access, can_view_work_item, parse_assignee, assignment_options
 from app.workflows import (edit_asset, assign_assets, assign_finding, create_team,
-                           create_decision_maker, record_decision, record_authenticated_decision, update_team, update_decision_maker)
+                           record_authenticated_decision, update_team)
+from app.identity_migration import migrate_legacy_contacts
 
 BASE_DIR = Path(__file__).resolve().parent
 SEVERITIES = ("Critical", "High", "Medium", "Low", "Informational", "Unknown")
 NETWORK_CLASSES = ("Internal", "External", "Review required")
-DEFAULT_ROLES = ("Security lead", "Security reviewer", "Risk approver", "Risk officer",
-                 "Security manager", "Risk lead", "Business service representative")
 PAGE_SIZES = (10, 20, 50, 100)
 
 
 @asynccontextmanager
 async def lifespan(_):
     init_db()
-    with SessionLocal() as session: seed_roles(session)
+    with SessionLocal() as session:
+        seed_roles(session)
+        migrate_legacy_contacts(session)
     yield
 
 
@@ -153,22 +154,6 @@ def teams(session: Session):
     return session.scalars(select(Owner).order_by(Owner.name)).all()
 
 
-def approvers(session: Session):
-    return session.scalars(select(DecisionMaker).where(DecisionMaker.active.is_(True)).order_by(DecisionMaker.name)).all()
-
-
-def governance_roles(session: Session):
-    if session.scalar(select(func.count()).select_from(GovernanceRole)) == 0:
-        session.add_all(GovernanceRole(name=name, description="Initial governance role") for name in DEFAULT_ROLES)
-        session.commit()
-    return session.scalars(select(GovernanceRole).where(GovernanceRole.active.is_(True)).order_by(GovernanceRole.name)).all()
-
-
-def validate_governance_role(session: Session, proposed: str):
-    if not any(r.name.casefold() == proposed.strip().casefold() for r in governance_roles(session)):
-        raise ValueError("Choose a predefined active governance role")
-
-
 def require_contact_email(email: str):
     if not email.strip() or len(email) > 254 or "@" not in email or email.strip().endswith("@"):
         raise ValueError("A contact email is required for new directory entries")
@@ -219,7 +204,7 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
     latest = session.scalars(select(Finding).options(joinedload(Finding.asset), joinedload(Finding.assigned_owner), joinedload(Finding.vulnerability))
                              .order_by(Finding.id.desc()).limit(5)).all()
     permissions = request.state.permissions
-    task_counts = {"mine":0,"overdue":0,"approvals":0}
+    task_counts = {"mine":0,"pending":0,"overdue":0,"approvals":0}
     if 'governance.tasks.read' in permissions:
         task_counts = work_queue_counts(session, request.state.current_user, permissions)
     return page(request, "dashboard.html", totals=totals, severities=severities,
@@ -366,18 +351,6 @@ def add_team(name: str = Form(...), email: str = Form(default=""), session: Sess
     return redirect_to("/ownership/teams", notice="Remediation team created")
 
 
-@app.post("/ownership/approvers", dependencies=[Depends(require_csrf)])
-def add_approver(name: str = Form(...), role: str = Form(...), email: str = Form(default=""),
-                 session: Session = Depends(get_session)):
-    try:
-        require_contact_email(email)
-        validate_governance_role(session, role)
-        create_decision_maker(session, name, role, email)
-    except ValueError as exc:
-        return redirect_to("/ownership/approvers", error=str(exc))
-    return redirect_to("/ownership/approvers", notice="Decision maker created")
-
-
 @app.post("/ownership/teams/{team_id}", dependencies=[Depends(require_csrf)])
 def edit_team_record(team_id: int, name: str = Form(...), email: str = Form(default=""),
                      session: Session = Depends(get_session)):
@@ -387,59 +360,6 @@ def edit_team_record(team_id: int, name: str = Form(...), email: str = Form(defa
     except ValueError as exc:
         return redirect_to("/ownership/teams", error=str(exc))
     return redirect_to("/ownership/teams", notice="Remediation team updated")
-
-
-@app.post("/ownership/approvers/{person_id}", dependencies=[Depends(require_csrf)])
-def edit_approver_record(person_id: int, name: str = Form(...), role: str = Form(...),
-                         email: str = Form(default=""), active: str = Form(default=""),
-                         session: Session = Depends(get_session)):
-    try:
-        require_contact_email(email)
-        validate_governance_role(session, role)
-        update_decision_maker(session, person_id, name, role, email, active == "on")
-    except ValueError as exc:
-        return redirect_to("/ownership/approvers", error=str(exc))
-    return redirect_to("/ownership/approvers", notice="Decision maker updated")
-
-
-@app.get("/ownership/roles", response_class=HTMLResponse)
-def roles_page(request: Request, session: Session = Depends(get_session)):
-    governance_roles(session)
-    return page(request, "roles.html", roles=session.scalars(select(GovernanceRole).order_by(GovernanceRole.name)).all(), active="ownership",
-                error=request.query_params.get("error"), notice=request.query_params.get("notice"))
-
-
-@app.post("/ownership/roles", dependencies=[Depends(require_csrf)])
-def create_role(name: str = Form(...), description: str = Form(default=""),
-                session: Session = Depends(get_session)):
-    name = name.strip()
-    if len(name) < 2 or len(name) > 120 or len(description) > 350:
-        return redirect_to("/ownership/roles", error="Role name must contain 2–120 characters; description max 350")
-    governance_roles(session)
-    if session.scalar(select(GovernanceRole).where(func.lower(GovernanceRole.name) == name.lower())):
-        return redirect_to("/ownership/roles", error="Role already exists")
-    session.add(GovernanceRole(name=name, description=description.strip()))
-    session.commit()
-    return redirect_to("/ownership/roles", notice="Governance role created")
-
-
-@app.post("/ownership/roles/{role_id}", dependencies=[Depends(require_csrf)])
-def edit_role(role_id: int, name: str = Form(...), description: str = Form(default=""),
-              active: str = Form(default=""), session: Session = Depends(get_session)):
-    role = session.get(GovernanceRole, role_id)
-    if role is None: raise HTTPException(404, "Role not found")
-    name = name.strip()
-    if not 2 <= len(name) <= 120 or len(description) > 350:
-        return redirect_to("/ownership/roles", error="Invalid role name or description")
-    other = session.scalar(select(GovernanceRole).where(func.lower(GovernanceRole.name) == name.lower(),
-                                                       GovernanceRole.id != role_id))
-    if other:
-        return redirect_to("/ownership/roles", error="Role already exists")
-    # Existing people retain their historic assignment string for traceability;
-    # changing a role catalog entry does not silently change their role.
-    role.name, role.description, role.active = name, description.strip(), active == "on"
-    session.commit()
-    return redirect_to("/ownership/roles", notice="Role updated; existing people retain their assigned role until edited")
 
 
 # Legacy v0.5 classification rule URL redirects to the global responsibility mapping screen.
@@ -464,18 +384,6 @@ def team_edit_page(team_id: int, request: Request, session: Session = Depends(ge
     team = session.get(Owner, team_id)
     if team is None: raise HTTPException(404, "Team not found")
     return page(request, "team_edit.html", team=team, active="ownership", error=request.query_params.get("error"))
-
-
-@app.get("/ownership/approvers", response_class=HTMLResponse)
-def approvers_directory(request: Request, page_num: int = 1, page_size: int = 10, sort: str = "name", direction: str = "asc",
-                        session: Session = Depends(get_session)):
-    stmt, sorting = ordered(select(DecisionMaker),sort,direction,{"name":func.lower(DecisionMaker.name),
-        "role":func.lower(DecisionMaker.role),"email":func.lower(DecisionMaker.email)},
-        default_key="name",default_dir="asc",tie=DecisionMaker.id)
-    people, paging = paginate(session,stmt,page_num,page_size)
-    return page(request, "approvers.html", people=people, paging=paging, sorting=sorting,
-                link=lambda **kw: page_href(request, **kw), roles=governance_roles(session),
-                active="ownership", error=request.query_params.get("error"), notice=request.query_params.get("notice"))
 
 
 @app.get("/ownership/routing", response_class=HTMLResponse)
@@ -801,7 +709,7 @@ def finding_detail(finding_id: int, request: Request, session: Session = Depends
     return page(request, "finding_detail.html", finding=finding, observations=observations,
                 evidence_groups=group_observations(observations),
                 correlation_candidates=find_candidates(session,finding_id),
-                decisions=decisions, groups=teams(session), approvers=approvers(session),
+                decisions=decisions, groups=teams(session),
                  snow_incident=session.get(ServiceNowIncidentLink,finding_id),
                  snow_connected=has_servicenow_credentials(session,connector_owner_id(session)),
                  active="findings",
@@ -862,6 +770,23 @@ def governance_queue(request: Request, bucket: str = "all", page_num: int = 1, p
     counts = governance_counts(session)
     return page(request, "governance.html", findings=rows, paging=paging, sorting=sorting, counts=counts,
                 bucket=bucket, link=lambda **kw: page_href(request, **kw), today=date.today().isoformat(), active="governance")
+
+
+@app.get("/governance/actions", response_class=HTMLResponse)
+def governance_actions(request: Request, page_num: int = 1, page_size: int = 10,
+                       sort: str = "date", direction: str = "desc",
+                       session: Session = Depends(get_session)):
+    """Read-only history: one row per recorded decision, including superseded decisions."""
+    stmt = select(GovernanceDecision).join(Finding).join(Vulnerability).options(
+        joinedload(GovernanceDecision.finding).joinedload(Finding.vulnerability),
+        joinedload(GovernanceDecision.finding).joinedload(Finding.asset))
+    stmt, sorting = ordered(stmt, sort, direction, {
+        "date": GovernanceDecision.created_at, "finding": func.lower(Vulnerability.title),
+        "action": GovernanceDecision.action, "actor": func.lower(GovernanceDecision.decided_by),
+    }, default_key="date", tie=GovernanceDecision.id)
+    rows, paging = paginate(session, stmt, page_num, page_size)
+    return page(request, "governance_actions.html", decisions=rows, paging=paging, sorting=sorting,
+                link=lambda **kw: page_href(request, **kw), active="governance")
 
 
 @app.get("/health")
@@ -939,6 +864,16 @@ def load_sample_data(session: Session = Depends(get_session)):
         f"Sample campaign loaded: {stats['assessments']} assessments, "
         f"{stats['assets']} assets, {stats['findings']} findings, "
         f"{stats['observations']} observations and {stats['tasks']} work items"))
+
+
+@app.get('/ownership/approvers')
+def former_decision_contacts():
+    return redirect_to('/admin/users')
+
+
+@app.get('/ownership/roles')
+def former_contact_roles():
+    return redirect_to('/admin/roles')
 
 
 @app.get('/admin/users',response_class=HTMLResponse)
@@ -1275,39 +1210,47 @@ def work_item_scope(session: Session,user: UserAccount,permissions:set[str]):
                GovernanceWorkItem.assignee_role_id.in_(role_ids))
 
 
+def work_bucket_predicates(session: Session, current: UserAccount, permissions: set[str], bucket: str):
+    """One scope/filter policy for register rows and dashboard counters."""
+    assigned = work_item_scope(session, current, permissions)
+    created = GovernanceWorkItem.created_by_id == current.id
+    visible = [] if shared_queue_access(permissions) else [or_(assigned, created)]
+    open_item = GovernanceWorkItem.status.in_(OPEN_STATUSES)
+    if bucket == 'mine':
+        return [assigned, open_item]
+    if bucket == 'created':
+        return [created]
+    if bucket == 'pending':
+        return [*visible, open_item]
+    if bucket == 'approvals':
+        return [*visible, open_item, GovernanceWorkItem.kind == 'risk_approval']
+    if bucket == 'overdue':
+        return [*visible, open_item,
+                GovernanceWorkItem.due_at < datetime.combine(date.today(), datetime.min.time())]
+    if bucket == 'history':
+        return [*visible, GovernanceWorkItem.status.not_in(OPEN_STATUSES)]
+    return visible
+
+
 def work_queue_counts(session: Session, current: UserAccount, permissions: set[str]) -> dict:
-    """Manager counts cover the managed queue; other accounts see assigned tasks."""
-    assigned=work_item_scope(session,current,permissions)
-    assigned_q=select(GovernanceWorkItem.id).where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
-    counts={'mine':session.scalar(select(func.count()).select_from(assigned_q.subquery())),
-        'overdue':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-           GovernanceWorkItem.status.in_(OPEN_STATUSES),GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time()),
-           *([] if 'governance.tasks.manage' in permissions else [assigned]))),
-        'pending':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-           GovernanceWorkItem.status.in_(OPEN_STATUSES),*([] if 'governance.tasks.manage' in permissions else [assigned]))),
-        'approvals':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-           GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES),
-           *([] if 'governance.tasks.manage' in permissions else [assigned])))}
-    return counts
+    """Each counter uses exactly the same scope as its linked filter."""
+    return {
+        bucket: session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
+            *work_bucket_predicates(session, current, permissions, bucket)))
+        for bucket in ('mine', 'pending', 'approvals', 'overdue')
+    }
 
 
 @app.get('/work-items',response_class=HTMLResponse)
-def work_items_page(request: Request,bucket: str='mine',sort: str='due', direction: str='asc',
+def work_items_page(request: Request,bucket: str='',sort: str='due', direction: str='asc',
                     page_num: int=1,page_size: int=10,session:Session=Depends(get_session)):
     current=request.state.current_user; permissions=request.state.permissions
     if 'governance.tasks.read' not in permissions: raise HTTPException(403,'Missing work queue access')
     stmt=select(GovernanceWorkItem).options(joinedload(GovernanceWorkItem.finding).joinedload(Finding.vulnerability),
         joinedload(GovernanceWorkItem.assignee_user),joinedload(GovernanceWorkItem.assignee_role))
-    assigned=work_item_scope(session,current,permissions)
-    if bucket=='mine': stmt=stmt.where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
-    elif bucket=='created': stmt=stmt.where(GovernanceWorkItem.created_by_id==current.id)
-    elif bucket=='overdue': stmt=stmt.where(GovernanceWorkItem.status.in_(OPEN_STATUSES),GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time()))
-    elif bucket=='pending': stmt=stmt.where(GovernanceWorkItem.status.in_(OPEN_STATUSES))
-    elif bucket=='approvals': stmt=stmt.where(GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES))
-    elif bucket=='history': stmt=stmt.where(GovernanceWorkItem.status.not_in(OPEN_STATUSES))
-    elif bucket not in {'all'}: bucket='mine';stmt=stmt.where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
-    if bucket in {'all','pending','overdue','history','approvals'} and 'governance.tasks.manage' not in permissions:
-        stmt=stmt.where(assigned)
+    if bucket not in {'all', 'mine', 'created', 'pending', 'approvals', 'overdue', 'history'}:
+        bucket = 'all'
+    stmt = stmt.where(*work_bucket_predicates(session, current, permissions, bucket))
     stmt,sorting=ordered(stmt,sort,direction,{'id':GovernanceWorkItem.id,'due':GovernanceWorkItem.due_at,
         'status':GovernanceWorkItem.status,'type':GovernanceWorkItem.kind,
         'title':func.lower(GovernanceWorkItem.title)},default_key='due',default_dir='asc',tie=GovernanceWorkItem.id)
@@ -1323,29 +1266,27 @@ def work_items_page(request: Request,bucket: str='mine',sort: str='due', directi
 
 @app.get('/work-items/new',response_class=HTMLResponse)
 def new_work_item_page(request:Request,finding_id:int=0,session:Session=Depends(get_session)):
-    if 'governance.tasks.create' not in request.state.permissions: raise HTTPException(403,'Cannot create work items')
+    if not {'governance.tasks.read', 'governance.tasks.create'} <= request.state.permissions: raise HTTPException(403,'Cannot create work items')
+    users = assignment_options(session)
     return page(request,'work_item_new.html',finding_id=finding_id,
        findings=session.scalars(select(Finding).options(joinedload(Finding.vulnerability)).order_by(Finding.id.desc())).all(),
-       users=session.scalars(select(UserAccount).where(UserAccount.is_active.is_(True)).order_by(UserAccount.name)).all(),
-       roles=session.scalars(select(AccessRole).order_by(AccessRole.name)).all(),
+       users=users,
        kinds=KINDS,active='work-items',error=request.query_params.get('error'))
 
 
 @app.post('/work-items/create',dependencies=[Depends(require_csrf)])
 def new_work_item(request:Request,finding_id:int=Form(...),kind:str=Form(...),title:str=Form(...),
-        description:str=Form(default=''),assignee:str=Form(...),due_date:str=Form(...),
+        description:str=Form(default=''),assignee:str=Form(default='queue'),due_date:str=Form(...),
         session:Session=Depends(get_session)):
-    if 'governance.tasks.create' not in request.state.permissions: raise HTTPException(403,'Cannot create work items')
+    if not {'governance.tasks.read', 'governance.tasks.create'} <= request.state.permissions: raise HTTPException(403,'Cannot create work items')
     try:
-        typ,number=assignee.split(':',1)
-        if typ not in {'user','role'} or not number.isdecimal(): raise ValueError()
-        uid=int(number) if typ=='user' else None
-        rid=int(number) if typ=='role' else None
-    except ValueError:
-        return redirect_to('/work-items/new',error='Choose a valid assignee')
+        uid,rid=parse_assignee(assignee)
+    except ValueError as exc:
+        return redirect_to('/work-items/new',error=str(exc))
     try:
         item=create_work_item(session,finding_id=finding_id,kind=kind,title=title,description=description,
             assignee_user_id=uid,assignee_role_id=rid,due_date=due_date,created_by_id=request.state.current_user.id)
+    except PermissionError as exc: raise HTTPException(403,str(exc)) from None
     except ValueError as exc:
         return redirect_to('/work-items/new',error=str(exc))
     return redirect_to(f'/work-items/{item.id}')
@@ -1359,13 +1300,13 @@ def work_item_detail(item_id:int,request:Request,session:Session=Depends(get_ses
         selectinload(GovernanceWorkItem.events).joinedload(GovernanceWorkEvent.actor)))
     if not item: raise HTTPException(404,'Work item not found')
     perms=request.state.permissions;user=request.state.current_user
-    if 'governance.tasks.manage' not in perms and item.created_by_id != user.id and not task_assigned(session,item,user.id):
-        raise HTTPException(403,'Work item not assigned to you')
+    if not can_view_work_item(session,item,user.id,perms):
+        raise HTTPException(403,'Work item not available to you')
+    users = assignment_options(session) if 'governance.tasks.manage' in perms else []
     return page(request,'work_item_detail.html',item=item,can_approve='governance.tasks.approve' in perms,
        can_resolve='governance.tasks.resolve' in perms,can_manage='governance.tasks.manage' in perms,
        allowed_statuses=allowed_work_statuses(session,item,user.id,perms),
-       users=session.scalars(select(UserAccount).where(UserAccount.is_active.is_(True)).order_by(UserAccount.name)).all(),
-       roles=session.scalars(select(AccessRole).order_by(AccessRole.name)).all(),
+       users=[u for u,kinds in users if item.kind in kinds],
        active='work-items',error=request.query_params.get('error'),notice=request.query_params.get('notice'))
 
 
@@ -1387,11 +1328,10 @@ def reassign_work_item_route(item_id:int,request:Request,assignee:str=Form(...),
                  due_date:str=Form(...),note:str=Form(...),session:Session=Depends(get_session)):
     if 'governance.tasks.manage' not in request.state.permissions: raise HTTPException(403,'Manager permission required')
     try:
-        typ,value=assignee.split(':',1)
-        if typ not in {'user','role'} or not value.isdecimal(): raise ValueError()
-        uid=int(value) if typ=='user' else None; rid=int(value) if typ=='role' else None
-    except ValueError: return redirect_to(f'/work-items/{item_id}',error='Choose a valid assignee')
+        uid,rid=parse_assignee(assignee)
+    except ValueError as exc: return redirect_to(f'/work-items/{item_id}',error=str(exc))
     try: reassign_work_item(session,item_id=item_id,actor_id=request.state.current_user.id,
               assignee_user_id=uid,assignee_role_id=rid,due_date=due_date,note=note)
+    except PermissionError as exc: raise HTTPException(403,str(exc)) from None
     except ValueError as exc: return redirect_to(f'/work-items/{item_id}',error=str(exc))
     return redirect_to(f'/work-items/{item_id}',notice='Assignment updated')

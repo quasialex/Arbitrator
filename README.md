@@ -40,7 +40,7 @@ The default SQLite database filename remains `assessment_v015.sqlite3` for upgra
 
 ## Explore sample data
 
-Open **Import center → Manage sample data** to load the fictional Atlas Labs campaign into an empty assessment workspace (6 assessments, 14 assets, 27 findings, 39 observations). Loading is opt-in, and existing workspaces are not overwritten.
+Open **Import center → Manage sample data** to load the fictional Atlas Labs campaign into an empty assessment workspace (6 assessments, 14 assets, 27 findings, 39 observations). Loading is opt-in, and existing workspaces are not overwritten. Three fictional users (Avery Morgan, Jordan Reid and Sam Taylor) are created under Accounts & permissions with narrowly scoped access roles and no usable password. They can receive eligible assignments; login requires explicit administrator provisioning.
 
 For a disposable test environment, specify a separate database before creating an administrator:
 
@@ -84,3 +84,7 @@ Never commit credentials, access tokens or production scan data. A saved connect
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development and testing conventions and [SECURITY.md](SECURITY.md) for responsible vulnerability reporting. Arbitrator is distributed under the [MIT License](LICENSE).
+
+### Governance roles and work queue
+
+New installations have seven configurable default roles: Administrator, Security Analyst, Security Manager, Governance Analyst, Governance Manager, Business Representative, and Read-only Viewer. Submit a governance work item to the shared queue without selecting an assignee; an optional eligible individual account expresses responsibility. Roles are permission bundles, not assignment destinations. Existing role-assigned items retain their recorded responsibility until explicitly reassigned. Shared queue access and approval are independent capabilities. Administrators may create custom delegated approvers. Existing custom/referenced roles are preserved during upgrade; review role grants before operating the shared queue. See [architecture](docs/ARCHITECTURE.md#shared-governance-work-queue-and-access-roles).

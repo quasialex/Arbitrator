@@ -3,10 +3,12 @@ from pathlib import Path
 from datetime import date, timedelta
 from sqlalchemy import select
 from app.database import SessionLocal, init_db
-from app.models import Asset, Finding, Engagement
+from app.models import Asset, Finding, Engagement, GovernanceDecision
 from app.services import create_assessment, import_findings
 from app.routing import create_routing_rule, apply_routing
-from app.workflows import create_team, create_decision_maker, record_decision
+from app.workflows import create_team, ACTIONS
+from app.auth import seed_roles
+from app.identity_migration import create_demo_accounts, migrate_legacy_contacts
 
 DATA = Path(__file__).resolve().parents[1] / 'sample_data' / 'synthetic_campaign'
 PLAN = [
@@ -18,6 +20,8 @@ PLAN = [
 ]
 
 def seed_campaign(session):
+    seed_roles(session)
+    migrate_legacy_contacts(session)
     if session.scalar(select(Engagement).where(Engagement.name=='Atlas Labs — 2026 Research')):
         print('Synthetic campaign already present; nothing changed')
         return
@@ -66,14 +70,19 @@ def seed_campaign(session):
         db.exposure='Internal';db.classification_source='manual'
         db.classification_reason='Synthetic network access review'
     session.commit()
-    security_lead=create_decision_maker(session,'Avery Morgan','Security lead')
-    risk_approver=create_decision_maker(session,'Jordan Reid','Risk approver')
-    create_decision_maker(session,'Sam Taylor','Business service representative')
+    accounts = create_demo_accounts(session)
+    security_lead, risk_approver = accounts['Avery Morgan'], accounts['Jordan Reid']
     owned=[f for f in session.scalars(select(Finding).order_by(Finding.id)).all() if f.assigned_owner_id]
     if len(owned)>=2:
-        record_decision(session,owned[0].id,'request_remediation',security_lead.id,'Fictional remediation ownership acknowledged')
-        record_decision(session,owned[1].id,'defer',risk_approver.id,'Fictional temporary deferral pending review',
-                        (date.today()+timedelta(days=40)).isoformat())
+        # These are explicit fictional fixtures, never authenticated user actions.
+        for finding, action, account, rationale, review in (
+            (owned[0], 'request_remediation', security_lead, 'Fictional remediation ownership acknowledged', None),
+            (owned[1], 'defer', risk_approver, 'Fictional temporary deferral pending review', (date.today()+timedelta(days=40)).isoformat()),
+        ):
+            session.add(GovernanceDecision(finding_id=finding.id, action=action, decided_by=account.name,
+                        attributed_user_id=account.id, rationale=rationale, review_date=review))
+            finding.workflow_state = ACTIONS[action]
+        session.commit()
     print('Demo data ready: global assets persist across two engagements and six assessments.')
 
 

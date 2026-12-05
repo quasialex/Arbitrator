@@ -71,3 +71,48 @@ def test_asset_form_accepts_and_persists_dns_ip_service_code(web):
     with factory() as s:
         asset=s.get(Asset,asset_id)
         assert (asset.hostname,asset.ip_address,asset.service_code)==('srv01.corp.example','10.0.0.7','ORA001')
+
+
+def test_account_breadcrumbs_and_retired_contact_routes(web):
+    from bs4 import BeautifulSoup
+    client, _ = web
+    login_as(client, "admin")
+    expected = {
+        "/admin/users": (1, "ACCOUNTS & PERMISSIONS"),
+        "/admin/roles": (2, "ACCESS ROLES"),
+        "/admin/users/new": (2, "NEW ACCOUNT"),
+        "/account/profile": (1, "MY PROFILE"),
+        "/integrations": (2, "ORGANIZATION INTEGRATIONS"),
+    }
+    for path, (count, final_label) in expected.items():
+        response = client.get(path)
+        assert response.status_code == 200
+        page = BeautifulSoup(response.text, "html.parser")
+        crumb = page.select_one("nav.breadcrumb")
+        assert len(crumb.select(".breadcrumb-divider")) == count
+        assert crumb.get_text(" ", strip=True).endswith(final_label)
+        assert all(separator.get_text(strip=True) == "/" for separator in crumb.select(".breadcrumb-divider"))
+    password_redirect = client.get("/account/password", follow_redirects=False)
+    assert password_redirect.status_code == 303
+    assert password_redirect.headers["location"] == "/account/profile"
+    profile = BeautifulSoup(client.get("/account/profile").text, "html.parser")
+    assert profile.select_one('form[action="/account/password"]')
+    connector_redirect = client.get("/admin/connectors", follow_redirects=False)
+    assert connector_redirect.status_code == 303
+    assert connector_redirect.headers["location"] == "/integrations"
+    for old, new in (("/ownership/approvers", "/admin/users"), ("/ownership/roles", "/admin/roles")):
+        redirect = client.get(old, follow_redirects=False)
+        assert redirect.status_code == 303
+        assert redirect.headers["location"] == new
+        assert client.post(old, data={}, follow_redirects=False).status_code == 405
+    teams = BeautifulSoup(client.get("/ownership/teams").text, "html.parser")
+    assert not teams.select_one('.heading a[href="/ownership/approvers"]')
+    assert teams.select_one('a.nav-link[href="/ownership/teams"]').get_text(strip=True) == "Remediation teams"
+    login_as(client, "viewer")
+    assert client.get("/admin/roles").status_code == 403
+    assert client.get("/ownership/roles").status_code == 403
+    assert client.get("/ownership/approvers").status_code == 403
+    teams = BeautifulSoup(client.get("/ownership/teams").text, "html.parser")
+    assert not teams.select_one('.heading a[href="/ownership/approvers"]')
+    integrations = BeautifulSoup(client.get("/integrations").text, "html.parser")
+    assert not integrations.select_one('nav.breadcrumb a[href="/admin/users"]')

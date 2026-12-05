@@ -6,8 +6,8 @@ from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
 from app import main
 from app.database import get_session
-from app.models import Base, AccessRole, UserAccount, LoginSession, GovernanceDecision, Finding
-from app.auth import (seed_roles, create_user, hash_password, verify_password,
+from app.models import Base, AccessRole, RolePermission, UserAccount, LoginSession, GovernanceDecision, Finding
+from app.auth import (seed_roles, LEGACY_ROLES, create_user, hash_password, verify_password,
                       update_role, assign_roles, resolve_session)
 from app.services import create_assessment, import_findings
 from app.workflows import create_team, assign_finding
@@ -27,8 +27,11 @@ def web(monkeypatch):
     with factory() as s:
         seed_roles(s)
         viewer=s.scalar(select(AccessRole).where(AccessRole.name=='Read-only Viewer'))
-        analyst=s.scalar(select(AccessRole).where(AccessRole.name=='Offensive Security Analyst'))
-        approver=s.scalar(select(AccessRole).where(AccessRole.name=='Governance Approver'))
+        analyst=s.scalar(select(AccessRole).where(AccessRole.name=='Security Analyst'))
+        # Exercise explicitly delegated approval using a custom role, not a seeded title.
+        approver = AccessRole(name='Governance Approver', description='Custom test delegation')
+        approver.permissions = [RolePermission(permission=p) for p in sorted(LEGACY_ROLES['Governance Approver'])]
+        s.add(approver); s.flush()
         create_user(s,'admin','Admin User','admin@example.test','this-is-only-a-test-admin-password',[],superuser=True)
         create_user(s,'viewer','Viewer User','viewer@example.test','this-is-only-a-test-viewer-password',[viewer.id])
         create_user(s,'analyst','Analyst User','analyst@example.test','this-is-only-a-test-analyst-pass',[analyst.id])
@@ -111,7 +114,7 @@ def test_assigning_user_roles_revokes_sessions(web):
     with factory() as s:
         user=s.scalar(select(UserAccount).where(UserAccount.username=='viewer'))
         assert s.scalar(select(LoginSession).where(LoginSession.user_id==user.id))
-        analyst=s.scalar(select(AccessRole).where(AccessRole.name=='Offensive Security Analyst'))
+        analyst=s.scalar(select(AccessRole).where(AccessRole.name=='Security Analyst'))
         assign_roles(s,user,[analyst.id],True)
         assert s.scalar(select(LoginSession).where(LoginSession.user_id==user.id)) is None
     assert client.get('/').url.path=='/login'
@@ -257,7 +260,7 @@ def test_permission_managed_user_creation_via_ui(web):
     client,factory=web
     token=login_as(client,'admin')
     with factory() as s:
-        role=s.scalar(select(AccessRole).where(AccessRole.name=='Security Specialist'))
+        role=s.scalar(select(AccessRole).where(AccessRole.name=='Security Manager'))
         rid=role.id
     created=client.post('/admin/users',data={'csrf_token':token,'username':'specialist',
      'name':'Security Specialist','email':'specialist@example.test','password':'really-long-synthetic-password',
@@ -346,7 +349,7 @@ def test_administrator_and_new_specialist_visible_and_can_login(web):
     assert new_page.status_code == 200
     assert 'Create account' in new_page.text
     with factory() as session:
-        specialist_role = session.scalar(select(AccessRole).where(AccessRole.name == 'Security Specialist'))
+        specialist_role = session.scalar(select(AccessRole).where(AccessRole.name == 'Security Manager'))
         role_id = specialist_role.id
     create = client.post('/admin/users', data={
         'csrf_token': token, 'username': 'specialist02',

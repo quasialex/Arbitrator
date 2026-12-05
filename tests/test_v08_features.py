@@ -19,21 +19,20 @@ def load_finding(factory):
         return f.id
 
 
-def test_work_item_role_inbox_and_approval_audit(web):
+def test_work_item_individual_inbox_and_approval_audit(web):
     client,factory=web
     fid=load_finding(factory)
     with factory() as db:
-        role=db.scalar(select(AccessRole).where(AccessRole.name=='Governance Approver'))
-        rid=role.id
+        uid=db.scalar(select(UserAccount.id).where(UserAccount.username=='approver'))
     admin_token=login_as(client,'admin')
     due=(date.today()+timedelta(days=5)).isoformat()
     response=client.post('/work-items/create',data={'csrf_token':admin_token,'finding_id':fid,
         'kind':'risk_approval','title':'Approve temporary risk acceptance',
-        'description':'Business owner requests an exception','assignee':f'role:{rid}','due_date':due},follow_redirects=False)
+        'description':'Business owner requests an exception','assignee':f'user:{uid}','due_date':due},follow_redirects=False)
     assert response.status_code==303
     url=response.headers['location']
     assert '/work-items/' in url
-    # Viewer sees no assigned work item; approver sees the role-targeted item.
+    # Viewer sees no assigned work item; approver sees the user-targeted item.
     login_as(client,'viewer')
     assert 'Approve temporary risk acceptance' not in client.get('/work-items').text
     assert client.get(url).status_code==403
@@ -56,15 +55,15 @@ def test_work_item_role_inbox_and_approval_audit(web):
         assert decisions[-1].actor_user_id==db.scalar(select(UserAccount.id).where(UserAccount.username=='approver'))
 
 
-def test_work_item_role_has_to_support_kind_and_valid_transitions(web):
+def test_work_item_user_has_to_support_kind_and_valid_transitions(web):
     client,factory=web;fid=load_finding(factory)
     token=login_as(client,'admin')
     with factory() as db:
-        viewer=db.scalar(select(AccessRole).where(AccessRole.name=='Read-only Viewer'))
+        viewer=db.scalar(select(UserAccount).where(UserAccount.username=='viewer'))
         viewer_id=viewer.id
     response=client.post('/work-items/create',data={'csrf_token':token,'finding_id':fid,
         'kind':'risk_approval','title':'Must not route to viewer','description':'not eligible',
-        'assignee':f'role:{viewer_id}','due_date':date.today().isoformat()},follow_redirects=True)
+        'assignee':f'user:{viewer_id}','due_date':date.today().isoformat()},follow_redirects=True)
     assert 'lacks the permission' in response.text
     with factory() as db:
         assert db.scalar(select(GovernanceWorkItem.id)) is None
@@ -94,14 +93,11 @@ def test_profile_settings_and_sorting_filters(web):
 def test_manager_reassignment_and_approval_blocked_for_viewer(web):
     client,factory=web;fid=load_finding(factory)
     with factory() as db:
-        manager=db.scalar(select(AccessRole).where(AccessRole.name=='Governance Manager'))
-        mid=manager.id
-        approver=db.scalar(select(AccessRole).where(AccessRole.name=='Governance Approver'))
-        aid=approver.id
+        aid=db.scalar(select(UserAccount.id).where(UserAccount.username=='approver'))
     token=login_as(client,'admin')
     response=client.post('/work-items/create',data={'csrf_token':token,'finding_id':fid,
         'kind':'escalation','title':'Investigate security escalation', 'description':'Follow up',
-        'assignee':f'role:{mid}','due_date':date.today().isoformat()},follow_redirects=False)
+        'assignee':'queue','due_date':date.today().isoformat()},follow_redirects=False)
     assert response.status_code==303
     path=response.headers['location']
     assert client.post(path+'/reassign',data={'csrf_token':token,'assignee':'user:3',
@@ -111,5 +107,5 @@ def test_manager_reassignment_and_approval_blocked_for_viewer(web):
         assert item.assignee_user_id==3
         assert [e.event for e in db.scalars(select(GovernanceWorkEvent).order_by(GovernanceWorkEvent.id)).all()]==['created','reassigned']
     login_as(client,'viewer')
-    assert client.post(path+'/reassign',data={'csrf_token':token,'assignee':f'role:{aid}',
+    assert client.post(path+'/reassign',data={'csrf_token':token,'assignee':f'user:{aid}',
       'due_date':date.today().isoformat(),'note':'Viewer should be blocked'},follow_redirects=False).status_code==403

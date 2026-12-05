@@ -44,6 +44,12 @@ def init_db() -> None:
                     if name not in existing:
                         conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
             conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_findings_cvss_score ON findings (cvss_score)")
+            # Preserve the old directory and decisions as archived source records.
+            if "legacy_contact_id" not in {c["name"] for c in inspect(conn).get_columns("user_accounts")}:
+                conn.exec_driver_sql("ALTER TABLE user_accounts ADD COLUMN legacy_contact_id INTEGER REFERENCES decision_makers(id)")
+            conn.exec_driver_sql("CREATE UNIQUE INDEX IF NOT EXISTS ix_user_accounts_legacy_contact_id ON user_accounts (legacy_contact_id)")
+            if "attributed_user_id" not in {c["name"] for c in inspect(conn).get_columns("governance_decisions")}:
+                conn.exec_driver_sql("ALTER TABLE governance_decisions ADD COLUMN attributed_user_id INTEGER REFERENCES user_accounts(id)")
 
 
 def get_session():

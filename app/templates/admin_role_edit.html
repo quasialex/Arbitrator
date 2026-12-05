@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% block breadcrumb %}<a href="/admin/users">ACCOUNTS</a><span class="breadcrumb-divider">/</span><a href="/admin/roles">ACCESS ROLES</a><span class="breadcrumb-divider">/</span>EDIT{% endblock %}
+{% extends 'base.html' %}{% block breadcrumb %}<a href="/admin/users">ACCOUNTS &amp; PERMISSIONS</a><span class="breadcrumb-divider" aria-hidden="true">/</span><a href="/admin/roles">ACCESS ROLES</a><span class="breadcrumb-divider" aria-hidden="true">/</span>EDIT{% endblock %}
 {% block content %}
 <div class="heading"><div><div class="eyebrow">GRANULAR ACCESS MANAGEMENT</div><h1>Edit {{ role.name }}</h1><p>Update this role's capabilities and description.</p></div><a class="button" href="/admin/roles">Back to roles</a></div>
 {% if error %}<div class="alert error">{{ error }}</div>{% endif %}

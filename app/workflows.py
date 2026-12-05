@@ -5,7 +5,7 @@ import ipaddress
 import re
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from app.models import Asset, AssetTeam, DecisionMaker, Finding, Owner, GovernanceDecision, UserAccount
+from app.models import Asset, AssetTeam, Finding, Owner, GovernanceDecision, UserAccount
 
 EXPOSURES = {"Review required", "Internal", "External"}
 ACTIONS = {
@@ -25,21 +25,6 @@ def create_team(session: Session, name: str, email: str = "") -> Owner:
     if session.scalar(select(Owner).where(func.lower(Owner.name) == name.lower())):
         raise ValueError("A team with this name already exists")
     obj = Owner(name=name, email=email.strip() or None)
-    session.add(obj)
-    session.commit()
-    session.refresh(obj)
-    return obj
-
-
-def create_decision_maker(session: Session, name: str, role: str, email: str = "") -> DecisionMaker:
-    name, role = name.strip(), role.strip()
-    if not 2 <= len(name) <= 160 or not 2 <= len(role) <= 120:
-        raise ValueError("Decision maker name and role are required")
-    if email and (len(email) > 254 or "@" not in email):
-        raise ValueError("Provide a valid email address or leave it blank")
-    if session.scalar(select(DecisionMaker).where(func.lower(DecisionMaker.name) == name.lower())):
-        raise ValueError("A decision maker with this name already exists")
-    obj = DecisionMaker(name=name, role=role, email=email.strip() or None)
     session.add(obj)
     session.commit()
     session.refresh(obj)
@@ -127,44 +112,6 @@ def effective_owner(finding: Finding) -> Owner | None:
     return finding.assigned_owner
 
 
-def record_decision(session: Session, finding_id: int, action: str, decision_maker_id: int,
-                    rationale: str, review_date: str = "") -> GovernanceDecision:
-    if action not in ACTIONS:
-        raise ValueError("Choose a supported governance action")
-    finding = session.get(Finding, finding_id)
-    if finding is None:
-        raise ValueError("Finding not found")
-    # Explicit team assignment is prerequisite for accountable governance actions.
-    team = finding.assigned_owner
-    if team is None:
-        raise ValueError("Assign a responsible remediation team to this finding first")
-    approver = session.get(DecisionMaker, decision_maker_id)
-    if approver is None or not approver.active:
-        raise ValueError("Choose an active decision maker from the directory")
-    rationale = rationale.strip()
-    if not 10 <= len(rationale) <= 5000:
-        raise ValueError("Decision rationale must contain 10–5000 characters")
-    if review_date:
-        try:
-            review = date.fromisoformat(review_date)
-        except ValueError:
-            raise ValueError("Invalid review date") from None
-        if review < date.today():
-            raise ValueError("Review date cannot be in the past")
-    if action in {"defer", "accept_risk"} and not review_date:
-        raise ValueError("Deferral and risk acceptance require a review date")
-    decision = GovernanceDecision(
-        finding_id=finding.id, action=action, decision_maker_id=approver.id,
-        decided_by=approver.name, rationale=rationale, review_date=review_date or None,
-    )
-    session.add(decision)
-    finding.workflow_state = ACTIONS[action]
-    # Technical status is not altered by governance decisions.
-    session.commit()
-    session.refresh(decision)
-    return decision
-
-
 def update_team(session: Session, team_id: int, name: str, email: str = "") -> Owner:
     obj = session.get(Owner, team_id)
     if obj is None:
@@ -182,25 +129,6 @@ def update_team(session: Session, team_id: int, name: str, email: str = "") -> O
     return obj
 
 
-def update_decision_maker(session: Session, person_id: int, name: str, role: str,
-                          email: str = "", active: bool = True) -> DecisionMaker:
-    obj = session.get(DecisionMaker, person_id)
-    if obj is None:
-        raise ValueError("Decision maker not found")
-    name, role, email = name.strip(), role.strip(), email.strip()
-    if not 2 <= len(name) <= 160 or not 2 <= len(role) <= 120:
-        raise ValueError("Decision maker name and role are required")
-    if email and (len(email) > 254 or "@" not in email):
-        raise ValueError("Provide a valid email address or leave it blank")
-    duplicate = session.scalar(select(DecisionMaker).where(func.lower(DecisionMaker.name) == name.lower(),
-                                                      DecisionMaker.id != person_id))
-    if duplicate is not None:
-        raise ValueError("A decision maker with this name already exists")
-    obj.name, obj.role, obj.email, obj.active = name, role, email or None, active
-    session.commit()
-    return obj
-
-
 def record_authenticated_decision(session: Session, finding_id:int, action:str, user_id:int,
                                   rationale:str, review_date:str="", *, commit: bool=True) -> GovernanceDecision:
     """Record a decision by the *actual signed-in actor*, never a chosen directory label."""
@@ -208,7 +136,7 @@ def record_authenticated_decision(session: Session, finding_id:int, action:str, 
     finding=session.get(Finding,finding_id)
     account=session.get(UserAccount,user_id)
     if not finding: raise ValueError('Finding not found')
-    if not account or not account.is_active: raise ValueError('An active signed-in user is required')
+    if not account or not account.is_active or not account.login_provisioned: raise ValueError('An active signed-in user is required')
     if not finding.assigned_owner_id: raise ValueError('Assign responsible remediation team first')
     reason=rationale.strip()
     if len(reason)<10 or len(reason)>5000: raise ValueError('Provide 10–5000 characters of rationale')
