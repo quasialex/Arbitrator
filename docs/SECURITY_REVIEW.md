@@ -39,3 +39,7 @@ Manual browser validation also exposed a legitimate login rejection. The WHATWG 
 - Align cryptography range with merged Dependabot PR #26; audit exact resolved CI Python dependencies using pip-audit in a separate tooling environment. JSON findings and frozen dependency inventory are saved as evidence. Audit failures block CI; no advisories are ignored. This is a known-vulnerability check against the advisory database, not an assurance of zero vulnerabilities, and not a substitute for OS/base-image auditing or a release lock file. See https://github.com/pypa/pip-audit.
 
 Execution evidence for this increment is pending. Independent penetration testing, comprehensive concurrency review, release-environment reproducibility, and reverse proxy/egress controls remain open.
+
+### Individual assignment refinement
+
+New role-based assignments are prohibited at both service and HTTP boundaries. Only active individual accounts with current read plus task-specific completion authority are eligible. Prior role references remain readable and may be explicitly reassigned with an audit event; no legacy assignments are silently removed. Queue operators' independent authority is unchanged. Current eligibility is checked again for submitted account IDs, including forged or stale selections; tests exercise role-ID rejection, ineligible and inactive accounts, and legacy reassignment. Browser and final CI verification pending.
