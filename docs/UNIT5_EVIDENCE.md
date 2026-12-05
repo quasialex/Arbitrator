@@ -46,3 +46,14 @@ Actual code/output screenshots, updated security and deployment validation, curr
 The shared governance queue increment adds capability-based queue access, optional responsibility markers, seven default roles, non-destructive migration for referenced/custom roles, compare-and-set task transitions and resolved dependency auditing. Record actual test/audit results after CI; deployment validation and final release are separate pending milestones.
 
 The final governance assignment design uses shared-queue submission or an eligible named account, rather than role assignment. Eligibility is based on current task-specific completion authority; legacy assignments are preserved until explicitly changed. This strengthens the distinction between role-based authority and individual responsibility. Final execution evidence is pending.
+
+## Release acceptance — verified 5 December 2026
+
+The [PR #32 verification run](https://github.com/quasialex/Arbitrator/actions/runs/47558716437), at commit `8299a3e3ea054197a0f43416a203cd4efe5f12e5`, passed 443 regression tests on each of Python 3.11 and 3.12. Both measured 3,395 of 3,638 application statements covered (93.32%; 243 missed; CI displays 93%). The 90% minimum line-coverage acceptance criterion is now enforced by `scripts/run_coverage.sh`. The container job and Python dependency audits also passed; no known Python dependency vulnerabilities were reported at execution time. These are pre-publication measurements, not verification of the final tagged artifact.
+
+| Environment | Result | Measured pytest duration | Statement coverage |
+|---|---:|---:|---:|
+| Python 3.11 | 443 passed | 61.04 s | 93.32% |
+| Python 3.12 | 443 passed | 58.26 s | 93.32% |
+
+PR #32 added 62 regression cases, including rejected malformed input, import limits, legacy formats, authorization-related workflow validation and mocked connector failures. Two test expectations initially failed (441 passed, 2 failed per environment); the correction in `8299a3e` preserved production behavior. The full-suite coverage baseline of 87.14% increased to 93.32%, with the same 3,638 measured application statements. Capture final promotion and release workflow evidence separately.

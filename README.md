@@ -67,6 +67,8 @@ To reset **only this disposable database**, stop the server and remove `local_da
 
 ## Verify
 
+The release acceptance tests ([CI evidence](https://github.com/quasialex/Arbitrator/actions/runs/47558716437)) passed 443 tests on each of Python 3.11 and 3.12, with 93.32% application line coverage. The complete coverage script enforces the project minimum of 90%. See [validation](docs/VALIDATION.md#release-coverage-acceptance-criterion) for measurement scope and limitations.
+
 ```bash
 python -m pytest -q
 bash scripts/run_coverage.sh

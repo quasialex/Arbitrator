@@ -148,12 +148,12 @@ For an upgrade, stop all writers, verify a protected backup, pull/build the new 
 CONTAINER_ENGINE=podman python3 scripts/container_smoke.py localhost/arbitrator:0.20.0 --output container-smoke.json
 ```
 
-The test creates and removes its own randomized volume and container. It checks startup, release version, non-root execution, login, CSRF-protected fixture loading, expected counts, canonical demo users, replacement-container persistence and SQLite backup verification. It uses no existing data or credentials. CI runs the same test using Docker and separately audits the installed Python packages. Local rootless Podman 5.7.0 validation on 5 December 2026 passed all 15 checks using the v0.20.0 release-branch image, and podman-compose 1.5.0 successfully started a persistent deployment. The Docker-format rebuild and final development-branch retest are separate release checks; repeat the smoke test above to validate them.
+The test creates and removes its own randomized volume and container. It checks startup, release version, non-root execution, login, CSRF-protected fixture loading, expected counts, canonical demo users, replacement-container persistence and SQLite backup verification. It uses no existing data or credentials. CI runs the same test using Docker and separately audits the installed Python packages. Local rootless Podman 5.7.0 validation on 5 December 2026 passed all 15 checks using the v0.20.0 release-branch image, and podman-compose 1.5.0 successfully started a persistent deployment. The maintainer also completed the Docker-format rebuild and final development-branch retest at `5f2390d`: all 15 checks passed and the persistent Compose service restarted with its retained volume. Repeat the smoke test above for subsequent builds.
 
 ## Release procedure
 
 1. Branch from the verified development commit using `release/0.20.0`. Restrict this branch to release engineering and defects.
-2. Run pull-request CI (Python 3.11/3.12, complete batched coverage, synthetic evaluation, backup/restore, dependency audit, image build and container smoke).
+2. Run pull-request CI (Python 3.11/3.12, complete batched coverage with a 90% minimum line-coverage gate, synthetic evaluation, backup/restore, dependency audit, image build and container smoke).
 3. Review the release branch and perform local Podman smoke testing. Merge to development after review, then promote the verified development commit to main using a pull request.
 4. After main CI passes, create and push the annotated stable tag against the verified main commit:
 
