@@ -81,7 +81,7 @@ def test_account_breadcrumbs_and_retired_contact_routes(web):
         "/admin/users": (1, "ACCOUNTS & PERMISSIONS"),
         "/admin/roles": (2, "ACCESS ROLES"),
         "/admin/users/new": (2, "NEW ACCOUNT"),
-        "/account/password": (2, "PASSWORD"),
+        "/account/profile": (1, "MY PROFILE"),
         "/integrations": (2, "ORGANIZATION INTEGRATIONS"),
     }
     for path, (count, final_label) in expected.items():
@@ -92,6 +92,11 @@ def test_account_breadcrumbs_and_retired_contact_routes(web):
         assert len(crumb.select(".breadcrumb-divider")) == count
         assert crumb.get_text(" ", strip=True).endswith(final_label)
         assert all(separator.get_text(strip=True) == "/" for separator in crumb.select(".breadcrumb-divider"))
+    password_redirect = client.get("/account/password", follow_redirects=False)
+    assert password_redirect.status_code == 303
+    assert password_redirect.headers["location"] == "/account/profile"
+    profile = BeautifulSoup(client.get("/account/profile").text, "html.parser")
+    assert profile.select_one('form[action="/account/password"]')
     connector_redirect = client.get("/admin/connectors", follow_redirects=False)
     assert connector_redirect.status_code == 303
     assert connector_redirect.headers["location"] == "/integrations"
