@@ -31,7 +31,7 @@ def csv_bytes(*rows):
 
 @pytest.mark.parametrize("data, message", [
     (b"", "CSV file is empty"),
-    (b"\n", "CSV header row is missing"),
+    (b"\xef\xbb\xbf", "CSV header row is missing"),
     (b"asset,title,severity,cvss_score\nweb.example.test,,Low,3.1", "Title is required"),
     (b"asset,title,severity,cvss_score\n" + b"x"*291 + b",Issue,Low,3.1", "Asset identifier is too long"),
     (b"asset,title,severity,cvss_score\nweb.example.test," + b"x"*301 + b",Low,3.1", "Title exceeds"),
