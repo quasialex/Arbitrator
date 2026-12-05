@@ -11,7 +11,11 @@ Arbitrator v0.20.0 is packaged as a single OCI image. The recommended capstone d
 
 The image runs as UID/GID 10001, uses one Uvicorn worker, and binds port 8001 inside the container. Host publication defaults to loopback only. No default administrator or password is included.
 
-## Build from a clean source checkout
+## Install the published image (no repository required)
+
+The v0.20.0 image is published at `ghcr.io/quasialex/arbitrator:0.20.0`. Follow the [README quick start](../README.md#quick-start--published-container-recommended) to pull the image, initialize a new volume and start the application directly with Podman or Docker. The direct-run method requires neither Compose nor a source checkout. See the [GitHub release](https://github.com/quasialex/Arbitrator/releases/tag/v0.20.0) for the immutable digest and release evidence.
+
+## Build from a clean source checkout (alternative)
 
 For rootless Podman on Debian/Ubuntu, ensure the Compose provider is installed if using Compose:
 
@@ -24,6 +28,8 @@ podman-compose --version
 The local validation used Podman 5.7.0 with podman-compose 1.5.0. Build in Docker-compatible format to preserve the Containerfile HEALTHCHECK metadata (Podman's OCI image format ignores it):
 
 ```bash
+git clone --branch v0.20.0 https://github.com/quasialex/Arbitrator.git
+cd Arbitrator
 podman build --format docker -f Containerfile -t localhost/arbitrator:0.20.0 .
 ```
 
@@ -31,7 +37,19 @@ The Docker equivalent is `docker build -f Containerfile -t localhost/arbitrator:
 
 ## Run with Compose
 
-For a locally built image, set the image variable in the shell:
+Run Compose from the directory containing `compose.yaml`. If installing the published image without cloning, create a dedicated deployment directory and obtain the versioned file:
+
+```bash
+mkdir -p arbitrator-deployment
+cd arbitrator-deployment
+curl -fL https://raw.githubusercontent.com/quasialex/Arbitrator/v0.20.0/compose.yaml -o compose.yaml
+export ARBITRATOR_IMAGE=ghcr.io/quasialex/arbitrator:0.20.0
+podman compose pull
+podman compose run --rm arbitrator python -m scripts.create_admin
+podman compose up -d
+```
+
+Initialize an administrator only on a fresh volume. Alternatively, for a locally built image, enter the source checkout containing `compose.yaml` and set the image variable in the shell:
 
 ```bash
 export ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0
@@ -41,7 +59,7 @@ podman compose up -d
 podman compose logs -f arbitrator
 ```
 
-Alternatively, after publication of the stable release, leave the image override unset to use `ghcr.io/quasialex/arbitrator:0.20.0`. Set `ARBITRATOR_IMAGE` to the immutable digest reference in the GitHub release for an exact artifact. GitHub Packages may require the maintainer to configure package visibility or readers to authenticate. An image built from source remains an alternative.
+To use the published image, leave the image override unset to use `ghcr.io/quasialex/arbitrator:0.20.0`. Set `ARBITRATOR_IMAGE` to the immutable digest reference in the GitHub release for an exact artifact. GitHub Packages may require the maintainer to configure package visibility or readers to authenticate. An image built from source remains an alternative.
 
 Copy `.env.example` to `.env` only if configuration is needed. It is ignored by Git. Do not initialize a new administrator on a populated database. Access <http://127.0.0.1:8001/>; load the fictional campaign under Import center → Manage sample data.
 
@@ -81,16 +99,21 @@ Podman Compose 1.5.0 does not implement the `rm` subcommand; use `down` without 
 
 ## Run without Compose
 
+Use the published image, or substitute the local image name if you built it from source. For a new installation:
+
 ```bash
+podman pull ghcr.io/quasialex/arbitrator:0.20.0
 podman volume create arbitrator-data
-podman run --rm -it -v arbitrator-data:/data localhost/arbitrator:0.20.0 \
+podman run --rm -it -v arbitrator-data:/data ghcr.io/quasialex/arbitrator:0.20.0 \
   python -m scripts.create_admin
 podman run -d --name arbitrator \
   --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
   --cap-drop ALL --security-opt no-new-privileges \
   -p 127.0.0.1:8001:8001 -v arbitrator-data:/data \
-  localhost/arbitrator:0.20.0
+  ghcr.io/quasialex/arbitrator:0.20.0
 ```
+
+Stop/remove a direct-run container with `podman stop arbitrator` and `podman rm arbitrator`; recreate with the same volume to retain data. The backup examples below use a local image name: substitute the published image reference if you did not build locally. For the smoke script, obtain the source checkout as described above; it is not required for normal installation.
 
 The container database URL is `sqlite:////data/arbitrator.sqlite3`. Named volumes initialized from the image are preferred. If using a bind mount, ensure the mapped container UID/GID can write the directory without making it world-writable; rootless Podman can use `podman unshare chown` on a dedicated host directory. Apply the appropriate SELinux label on enforcing hosts. Do not share the database across multiple application instances.
 
