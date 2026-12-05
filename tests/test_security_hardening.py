@@ -99,3 +99,94 @@ def test_password_hash_validation_and_boundaries():
     assert verify_password("a-valid-test-password", valid)
     assert not verify_password("x" * 129, valid)
     assert not verify_password("a-valid-test-password", "scrypt$00$00")
+
+
+def test_oversized_http_body_rejected_before_import_parsing(web):
+    client, factory = web
+    login_as(client, "admin")
+    from app.models import ImportBatch
+    response = client.post("/imports", content=b"x" * (3 * 1024 * 1024 + 1),
+                           headers={"Content-Type": "application/octet-stream"},
+                           follow_redirects=False)
+    assert response.status_code == 413
+    assert response.headers["cache-control"] == "no-store"
+    with factory() as db:
+        assert db.scalar(select(ImportBatch)) is None
+
+
+def test_chunked_body_limit_without_content_length():
+    import asyncio
+    from app.security import RequestBodyLimit
+    forwarded = []
+    sent = []
+    async def downstream(scope, receive, send):
+        forwarded.append(await receive())
+    chunks = iter([
+        {"type": "http.request", "body": b"1234", "more_body": True},
+        {"type": "http.request", "body": b"5678", "more_body": False},
+    ])
+    async def receive():
+        return next(chunks)
+    async def send(message):
+        sent.append(message)
+    scope = {"type": "http", "method": "POST", "headers": []}
+    asyncio.run(RequestBodyLimit(downstream, max_bytes=7)(scope, receive, send))
+    assert not forwarded
+    assert sent[0]["status"] == 413
+
+
+def test_chunked_body_within_limit_is_replayed_exactly():
+    import asyncio
+    from app.security import RequestBodyLimit
+    forwarded = []
+    async def downstream(scope, receive, send):
+        forwarded.append(await receive())
+    chunks = iter([
+        {"type": "http.request", "body": b"abc", "more_body": True},
+        {"type": "http.request", "body": b"def", "more_body": False},
+    ])
+    async def receive():
+        return next(chunks)
+    async def send(message):
+        pass
+    asyncio.run(RequestBodyLimit(downstream, max_bytes=6)(
+        {"type": "http", "method": "POST", "headers": []}, receive, send))
+    assert forwarded == [{"type": "http.request", "body": b"abcdef", "more_body": False}]
+
+
+@pytest.mark.parametrize("url", [
+    "https://demo.service-now.com:0",
+    "https://demo.service-now.com:bad",
+    "https://demo.service-now.com:",
+    "https://user@demo.service-now.com",
+    "https://demo.service-now.com.attacker.test",
+    "https://demo.service-now.com/internal",
+    "https://demo.service-now.com?next=1",
+    "https://demo.service-now.com\\@evil.test",
+    "https://demo.\nservice-now.com",
+    "https://-demo.service-now.com",
+    "http://demo.service-now.com",
+    "https://[malformed",
+])
+def test_servicenow_url_validation_rejects_malformed_or_nonallowed_origins(url):
+    from app.connectors import ConnectorError, validate_servicenow_url
+    with pytest.raises(ConnectorError):
+        validate_servicenow_url(url)
+
+
+def test_servicenow_url_preserves_valid_instance():
+    from app.connectors import validate_servicenow_url
+    assert validate_servicenow_url("https://demo.service-now.com/") == "https://demo.service-now.com"
+
+
+@pytest.mark.parametrize("key", ["valid-key;secretKey=other", "valid-key\nInjected", "valid key", "non-ascii-é-key"])
+def test_tenable_key_header_injection_rejected(db_session, key):
+    from app.connectors import ConnectorError, save_tenable_credentials
+    with pytest.raises(ConnectorError, match="printable ASCII"):
+        save_tenable_credentials(db_session, 1, key, "valid-secret")
+
+
+@pytest.mark.parametrize("address", ["224.0.0.1", "239.255.0.1", "ff02::1", "ff0e::1"])
+def test_multicast_is_not_classified_as_public_unicast(address):
+    from app.classification import classify_asset
+    assert classify_asset(address)[0] == "Review required"
