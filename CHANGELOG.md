@@ -10,7 +10,7 @@ Feature freeze: release packaging, documentation and defect correction only.
 - Rootless-compatible OCI container, Compose configuration, persistent SQLite storage, container smoke tests, pinned runtime dependency constraints and tag-gated release publication to GitHub Container Registry.
 - Deployment, backup/restore, upgrade, rollback and release procedures; complete release notes and CI evidence.
 
-Validation status and immutable image digest are recorded by the release workflow for the actual tagged commit. The pre-packaging development baseline passed 381 tests on both Python 3.11 and 3.12, SQLite restore and dependency audit ([CI evidence](https://github.com/quasialex/Arbitrator/actions/runs/47542683309)). This does not substitute for validation of the release image. No independent security audit or live integration validation is claimed.
+Validation status and immutable image digest are recorded by the release workflow for the actual tagged commit. The pre-packaging development baseline passed 381 tests on both Python 3.11 and 3.12, SQLite restore and dependency audit ([CI evidence](https://github.com/quasialex/Arbitrator/actions/runs/47542683309)). [Release-branch CI](https://github.com/quasialex/Arbitrator/actions/runs/47555197430) subsequently passed 381 tests on each Python version, 87% full-suite line coverage, container smoke checks and Python dependency audits. Local rootless Podman 5.7.0 passed all 15 smoke checks and the persistent Compose service started successfully. These results do not substitute for validation of the final tagged image. No independent security audit or live integration validation is claimed.
 
 
 ## v0.19.0 — Functional baseline (2026-11-29)

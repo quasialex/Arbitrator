@@ -23,15 +23,15 @@ See [Changelog](CHANGELOG.md) for the functional baseline and validation limitat
 
 ## Quick start
 
-For the packaged deployment, see [Container deployment](docs/DEPLOYMENT.md). From a clean source checkout, build with Podman or Docker:
+For the packaged deployment, see [Container deployment](docs/DEPLOYMENT.md). Rootless Podman 5.7.0 and podman-compose 1.5.0 were exercised locally. On Debian/Ubuntu, install the Compose provider if missing (`sudo apt install podman-compose`). From a clean source checkout:
 
 ```bash
-podman build -f Containerfile -t localhost/arbitrator:0.20.0 .
+podman build --format docker -f Containerfile -t localhost/arbitrator:0.20.0 .
 ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0 podman compose run --rm arbitrator python -m scripts.create_admin
 ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0 podman compose up -d
 ```
 
-Open <http://127.0.0.1:8001/>. Podman Compose requires a compatible external Compose provider; Docker users can substitute `docker` for `podman`. The named data volume preserves the SQLite database. Create the initial administrator only once. The stable versioned registry image is published by the tag-triggered release workflow after validation; until then, build locally.
+Open <http://127.0.0.1:8001/>. Podman Compose requires a compatible external Compose provider. Docker users can substitute `docker` for `podman` and omit `--format docker` from the build command. Use `ARBITRATOR_PORT=8002` if the native application already occupies port 8001. The named data volume preserves the SQLite database. Create the initial administrator only once. The stable versioned registry image is published by the tag-triggered release workflow after validation; until then, build locally.
 
 ### Native Python installation
 

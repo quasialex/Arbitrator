@@ -13,11 +13,21 @@ The image runs as UID/GID 10001, uses one Uvicorn worker, and binds port 8001 in
 
 ## Build from a clean source checkout
 
+For rootless Podman on Debian/Ubuntu, ensure the Compose provider is installed if using Compose:
+
 ```bash
-podman build -f Containerfile -t localhost/arbitrator:0.20.0 .
+sudo apt install podman-compose
+podman --version
+podman-compose --version
 ```
 
-With Docker, substitute `docker` for `podman`. The build copies only application code, scripts, fictional fixtures and package metadata. Ignore files exclude local databases, secrets and Python build caches. Never place real assessment data in the tracked fixture directories. The runtime dependencies are constrained to versions from the verified development baseline; the Python base tag and build tooling are not digest/hash-locked. The published image digest and runtime inventory identify the exact released artifact.
+The local validation used Podman 5.7.0 with podman-compose 1.5.0. Build in Docker-compatible format to preserve the Containerfile HEALTHCHECK metadata (Podman's OCI image format ignores it):
+
+```bash
+podman build --format docker -f Containerfile -t localhost/arbitrator:0.20.0 .
+```
+
+The Docker equivalent is `docker build -f Containerfile -t localhost/arbitrator:0.20.0 .`. The build copies only application code, scripts, fictional fixtures and package metadata. Ignore files exclude local databases, secrets and Python build caches. Never place real assessment data in the tracked fixture directories. The runtime dependencies are constrained to versions from the verified development baseline; the Python base tag and build tooling are not digest/hash-locked. The published image digest and runtime inventory identify the exact released artifact.
 
 ## Run with Compose
 
@@ -42,6 +52,33 @@ podman compose up -d
 ```
 
 The named volume persists across ordinary `down` and container replacement. **Never use `down -v` on a workspace you want to retain.**
+
+### Rootless Podman troubleshooting
+
+- If `podman compose` reports that no Compose provider is available, install `podman-compose` (or configure a compatible external provider). The message announcing execution of an external provider is informational.
+- When the native installation occupies port 8001, set `export ARBITRATOR_PORT=8002` and verify `curl -fsS http://127.0.0.1:8002/health`.
+- Local validation on 5 December 2026 identified an AppArmor denial of the TERM signal from Podman to the `pasta` network process during removal of the temporary administrator-bootstrap container. Administrator creation had already succeeded; the persistent Compose service subsequently started normally and its health endpoint returned version 0.20.0. This was an observed host networking cleanup issue, not an application startup failure. Check `podman compose ps`, container logs, the health endpoint and kernel audit logs before retrying cleanup. Do not recreate an existing administrator, delete the data volume, disable AppArmor or weaken host policy merely to silence the warning.
+
+### Retest an existing deployment from development
+
+From the same repository directory and Compose project, retain the existing named volume. Stop the service and ensure no application instance is writing to that database. Back up any data you need to preserve using the procedure below, then remove only the service container:
+
+```bash
+export ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0
+export ARBITRATOR_PORT=8002
+podman compose stop
+podman compose rm -f arbitrator
+git fetch origin
+git switch development
+git pull --ff-only origin development
+podman build --format docker -f Containerfile -t "$ARBITRATOR_IMAGE" .
+CONTAINER_ENGINE=podman python3 scripts/container_smoke.py "$ARBITRATOR_IMAGE" --output container-smoke.json
+podman compose up -d
+podman compose ps
+curl -fsS http://127.0.0.1:8002/health
+```
+
+If stopping/removing the old service fails, inspect the container and network state before proceeding; do not remove the volume. The smoke script uses independent temporary resources. On the persistent instance, sign in with the existing administrator and verify any previously loaded sample records. No new administrator initialization is required. Retain the smoke evidence outside source control.
 
 ## Run without Compose
 
@@ -112,7 +149,7 @@ For an upgrade, stop all writers, verify a protected backup, pull/build the new 
 CONTAINER_ENGINE=podman python3 scripts/container_smoke.py localhost/arbitrator:0.20.0 --output container-smoke.json
 ```
 
-The test creates and removes its own randomized volume and container. It checks startup, release version, non-root execution, login, CSRF-protected fixture loading, expected counts, canonical demo users, replacement-container persistence and SQLite backup verification. It uses no existing data or credentials. CI runs the same test using Docker and separately audits the installed Python packages. Validate rootless Podman locally before claiming it was tested.
+The test creates and removes its own randomized volume and container. It checks startup, release version, non-root execution, login, CSRF-protected fixture loading, expected counts, canonical demo users, replacement-container persistence and SQLite backup verification. It uses no existing data or credentials. CI runs the same test using Docker and separately audits the installed Python packages. Local rootless Podman 5.7.0 validation on 5 December 2026 passed all 15 checks using the v0.20.0 release-branch image, and podman-compose 1.5.0 successfully started a persistent deployment. The Docker-format rebuild and final development-branch retest are separate release checks; repeat the smoke test above to validate them.
 
 ## Release procedure
 
