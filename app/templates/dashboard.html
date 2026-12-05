@@ -23,7 +23,7 @@
 <section class="panel dashboard-queue" aria-labelledby="dashboard-work-title">
   <div class="panel-top dashboard-queue-header">
     <div><h2 id="dashboard-work-title">Governance work</h2><p>{% if (can('governance.tasks.manage') or can('governance.tasks.queue')) %}All accessible governance requests and your assignments{% else %}Your assigned and submitted governance requests{% endif %}</p></div>
-    <a class="text-link" href="/work-items">View governance work →</a>
+    <a class="text-link" href="/work-items">View governance work</a>
   </div>
   <div class="dashboard-queue-metrics" aria-label="Governance work summary">
     {{ metric_tile('Assigned to me', task_counts.mine, '/work-items?bucket=mine') }}
