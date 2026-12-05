@@ -71,12 +71,22 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, encoded: str) -> bool:
+    if not isinstance(password, str) or len(password) > 128:
+        return False
     try:
-        method,salt_hex,digest_hex=encoded.split('$')
-        if method!='scrypt': return False
-        derived=hashlib.scrypt(password.encode('utf-8'), salt=bytes.fromhex(salt_hex),n=2**14,r=8,p=1)
-        return hmac.compare_digest(derived,bytes.fromhex(digest_hex))
-    except (ValueError,UnicodeError): return False
+        method, salt_hex, digest_hex = encoded.split('$')
+        salt, digest = bytes.fromhex(salt_hex), bytes.fromhex(digest_hex)
+        if method != 'scrypt' or len(salt) != 16 or len(digest) != 64:
+            return False
+        derived = hashlib.scrypt(password.encode('utf-8'), salt=salt, n=2**14, r=8, p=1)
+        return hmac.compare_digest(derived, digest)
+    except (AttributeError, ValueError, UnicodeError):
+        return False
+
+
+# One fixed dummy hash per process; preserve comparable password-hashing work
+# for unknown, inactive and locked accounts, including short invalid passwords.
+_DUMMY_HASH = hash_password('not-a-real-account-password')
 
 
 def create_user(session: Session, username: str, name: str, email: str, password: str,
@@ -97,13 +107,13 @@ def create_user(session: Session, username: str, name: str, email: str, password
 
 
 def login(session: Session, username: str, password: str) -> str | None:
-    user=session.scalar(select(UserAccount).where(UserAccount.username==username.strip().lower()))
-    # Equalize password-hashing work when username is invalid.
-    if not user:
-        verify_password(password,hash_password('not-a-real-account-password'))
+    if len(username) > 256 or len(password) > 128:
         return None
+    user=session.scalar(select(UserAccount).where(UserAccount.username==username.strip().lower()))
     now=utcnow()
-    if not user.is_active or (user.locked_until and user.locked_until>now): return None
+    if not user or not user.is_active or (user.locked_until and user.locked_until>now):
+        verify_password(password, _DUMMY_HASH)
+        return None
     if not verify_password(password,user.password_hash):
         user.failed_logins+=1
         if user.failed_logins>=5:
@@ -118,7 +128,7 @@ def login(session: Session, username: str, password: str) -> str | None:
 
 
 def resolve_session(session: Session, raw: str):
-    if not raw: return None
+    if not raw or len(raw) != 43 or not raw.isascii(): return None
     record=session.scalar(select(LoginSession).where(LoginSession.token_hash==hashlib.sha256(raw.encode()).hexdigest())
                           .options(selectinload(LoginSession.user).selectinload(UserAccount.roles)
                                    .selectinload(UserRole.role).selectinload(AccessRole.permissions)))
