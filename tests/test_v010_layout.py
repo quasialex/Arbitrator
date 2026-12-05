@@ -1,6 +1,7 @@
 """UI-level regression checks for v0.10, preserving v0.9 behavior."""
 from datetime import date, timedelta
 from pathlib import Path
+from bs4 import BeautifulSoup
 from sqlalchemy import select
 from test_v06_auth import web, login_as
 from test_v08_features import load_finding
@@ -42,7 +43,7 @@ def test_individual_tasks_still_respect_permissions_in_dashboard(web):
     login_as(client, 'approver')
     html = client.get('/').text
     assert 'Review risk exception' not in html
-    assert 'href="/work-items?bucket=mine" class="dashboard-queue-metric"><strong>1</strong>' in html
+    assert BeautifulSoup(html, "html.parser").select_one('a.dashboard-tile[href="/work-items?bucket=mine"] .metric-value').get_text(strip=True) == "1"
     assert html.index('dashboard-queue') < html.index('Findings by severity')
 
 

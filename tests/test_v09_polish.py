@@ -1,6 +1,7 @@
 """v0.9 regression checks for UI semantics and role-scoped dashboard preview."""
 from datetime import date, timedelta
 from pathlib import Path
+from bs4 import BeautifulSoup
 from sqlalchemy import select
 from test_v06_auth import web, login_as
 from test_v08_features import load_finding
@@ -60,7 +61,7 @@ def test_own_work_preview_only_shows_assigned_work(web):
     login_as(client, 'approver')
     approver_html = client.get('/').text
     assert 'Review governance exception before deadline' not in approver_html
-    assert 'href="/work-items?bucket=mine" class="dashboard-queue-metric"><strong>1</strong>' in approver_html
+    assert BeautifulSoup(approver_html, "html.parser").select_one('a.dashboard-tile[href="/work-items?bucket=mine"] .metric-value').get_text(strip=True) == "1"
     assert client.get(f'/work-items/{item_id}').status_code == 200
 
 

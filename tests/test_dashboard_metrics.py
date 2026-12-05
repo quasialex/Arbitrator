@@ -81,6 +81,12 @@ def test_decision_events_current_outcomes_and_review_queue(web):
     login_as(client, "admin")
     page = soup(client, "/")
     assert metric(page, "GOVERNANCE ACTIONS") == 3
+    history = soup(client, "/governance/actions")
+    assert "3 decision events" in history.get_text()
+    assert len(history.select("tr[data-decision-id]")) == 3
+    assert len({a["href"] for a in history.select("tbody a.table-primary")}) == 2
+    assert "Documented risk acceptance." in history.get_text()
+    assert "Supersede with remediation request." in history.get_text()
     assert metric(page, "FINDINGS WITH DECISIONS") == 2
     assert metric(page, "REVIEWS DUE") == 1
     assert metric(page, "UNASSIGNED FINDINGS") == 1
@@ -110,13 +116,13 @@ def test_dashboard_work_counters_match_manager_and_assignee_queues(web):
     for username, expected in (("admin", [1, 2, 2, 2]), ("approver", [1, 1, 1, 1]), ("viewer", [0, 0, 0, 0])):
         login_as(client, username)
         page = soup(client, "/")
-        cards = page.select(".dashboard-queue-metric")
-        assert [int(card.select_one("strong").get_text(strip=True)) for card in cards] == expected
+        cards = page.select(".dashboard-queue-metrics .dashboard-tile")
+        assert [int(card.select_one(".metric-value").get_text(strip=True)) for card in cards] == expected
         for card, count in zip(cards, expected):
             assert f"{count} items" in soup(client, card["href"]).get_text()
         if username == "admin":
-            assert "Awaiting approval (all)" in page.get_text()
-            assert "Overdue (all)" in page.get_text()
+            assert "AWAITING APPROVAL" in page.get_text()
+            assert "OVERDUE" in page.get_text()
 
 
 def test_empty_dashboard_has_zero_counts(web):
@@ -210,11 +216,11 @@ def test_governance_default_all_and_both_summaries_share_authorized_scope(web):
         assert header_link["href"] == "/work-items"
         assert overview.select_one('a.nav-link[href="/work-items"]').get_text(strip=True) == "Governance work"
         assert overview.select_one('a.nav-link[href="/governance"]').get_text(strip=True) == "Governance register"
-        dashboard_cards = overview.select(".dashboard-queue-metric")
+        dashboard_cards = overview.select(".dashboard-queue-metrics .dashboard-tile")
         queue_cards = queue.select(".work-queue-summary .metric")
         expected_links = ["/work-items?bucket=" + bucket for bucket in ("mine", "pending", "approvals", "overdue")]
         assert [card["href"] for card in dashboard_cards] == [card["href"] for card in queue_cards] == expected_links
-        assert [int(card.select_one("strong").get_text(strip=True)) for card in dashboard_cards] == expected
+        assert [int(card.select_one(".metric-value").get_text(strip=True)) for card in dashboard_cards] == expected
         assert [int(card.select_one(".metric-value").get_text(strip=True)) for card in queue_cards] == expected
         for href, count in zip(expected_links, expected):
             assert len(soup(client, href).select("tbody a.table-primary")) == count
@@ -223,3 +229,45 @@ def test_governance_default_all_and_both_summaries_share_authorized_scope(web):
             assert register.select_one("h1").get_text(strip=True) == "Governance register"
             assert len(register.select("tbody a.table-primary")) == 3
             assert len(queue.select("tbody a.table-primary")) == 5
+
+
+def test_all_overview_statistics_use_identical_full_card_links(web):
+    client, factory = web
+    seed(factory)
+    login_as(client, "admin")
+    overview = soup(client, "/")
+    cards = overview.select(".dashboard-tile")
+    assert len(cards) == 17  # eight summary, five outcomes, four work counters
+    assert len(overview.select("a.dashboard-tile.metric.metric-link")) == len(cards)
+    assert not overview.select(".metric-number-link")
+    for card in cards:
+        assert card.select_one(".metric-label")
+        assert card.select_one(".metric-value")
+        assert not card.select("a")
+        assert client.get(card["href"]).status_code == 200
+    actions = next(card for card in cards if card.select_one(".metric-label").get_text(strip=True) == "GOVERNANCE ACTIONS")
+    assert actions["href"] == "/governance/actions"
+    assert "No governance decisions recorded." in soup(client, actions["href"]).get_text()
+
+
+def test_governance_history_permission_and_tile_link(web):
+    from app.auth import create_user
+    from app.models import AccessRole, RolePermission
+    client, factory = web
+    with factory() as db:
+        role = AccessRole(name="Dashboard only", description="Restricted test account")
+        role.permissions = [RolePermission(permission="dashboard.read")]
+        db.add(role)
+        db.flush()
+        create_user(db, "dashboardonly", "Dashboard reader", "dashboard@example.test",
+                    "restricted-test-password", [role.id])
+    assert client.get("/governance/actions", follow_redirects=False).status_code == 303
+    assert client.post("/login", data={"username":"dashboardonly", "password":"restricted-test-password"},
+                       follow_redirects=False).status_code == 303
+    assert client.get("/governance/actions").status_code == 403
+    page = soup(client, "/")
+    tile = next(card for card in page.select(".dashboard-tile")
+                if card.select_one(".metric-label").get_text(strip=True) == "GOVERNANCE ACTIONS")
+    assert tile.name == "div" and not tile.has_attr("href")
+    login_as(client, "viewer")
+    assert client.get("/governance/actions").status_code == 200

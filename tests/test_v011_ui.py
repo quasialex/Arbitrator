@@ -1,6 +1,7 @@
 """Focused v0.11 regressions for the counter-only overview and readable work details."""
 from datetime import date, timedelta
 from pathlib import Path
+from bs4 import BeautifulSoup
 from sqlalchemy import select
 from test_v06_auth import web, login_as
 from test_v08_features import load_finding
@@ -21,11 +22,11 @@ def test_dashboard_four_clickable_work_counters_without_preview(web):
                          due_date=(date.today() + timedelta(days=3)).isoformat())
     login_as(client, 'approver')
     html = client.get('/').text
-    assert html.count('class="dashboard-queue-metric"') == 4
-    assert 'href="/work-items?bucket=pending" class="dashboard-queue-metric"><strong>1</strong>' in html
-    assert 'href="/work-items?bucket=mine" class="dashboard-queue-metric"><strong>1</strong>' in html
-    assert 'href="/work-items?bucket=approvals" class="dashboard-queue-metric"><strong>1</strong>' in html
-    assert 'href="/work-items?bucket=overdue" class="dashboard-queue-metric"><strong>0</strong>' in html
+    assert len(BeautifulSoup(html, "html.parser").select(".dashboard-queue-metrics .dashboard-tile")) == 4
+    assert BeautifulSoup(html, "html.parser").select_one('a.dashboard-tile[href="/work-items?bucket=pending"] .metric-value').get_text(strip=True) == "1"
+    assert BeautifulSoup(html, "html.parser").select_one('a.dashboard-tile[href="/work-items?bucket=mine"] .metric-value').get_text(strip=True) == "1"
+    assert BeautifulSoup(html, "html.parser").select_one('a.dashboard-tile[href="/work-items?bucket=approvals"] .metric-value').get_text(strip=True) == "1"
+    assert BeautifulSoup(html, "html.parser").select_one('a.dashboard-tile[href="/work-items?bucket=overdue"] .metric-value').get_text(strip=True) == "0"
     assert 'dashboard-queue-items' not in html
     assert 'Private risk review title' not in html
     assert html.index('dashboard-queue') < html.index('Findings by severity')
