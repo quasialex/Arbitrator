@@ -219,7 +219,7 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
     latest = session.scalars(select(Finding).options(joinedload(Finding.asset), joinedload(Finding.assigned_owner), joinedload(Finding.vulnerability))
                              .order_by(Finding.id.desc()).limit(5)).all()
     permissions = request.state.permissions
-    task_counts = {"mine":0,"overdue":0,"approvals":0}
+    task_counts = {"mine":0,"pending":0,"overdue":0,"approvals":0}
     if 'governance.tasks.read' in permissions:
         task_counts = work_queue_counts(session, request.state.current_user, permissions)
     return page(request, "dashboard.html", totals=totals, severities=severities,
@@ -1275,20 +1275,35 @@ def work_item_scope(session: Session,user: UserAccount,permissions:set[str]):
                GovernanceWorkItem.assignee_role_id.in_(role_ids))
 
 
+def work_bucket_predicates(session: Session, current: UserAccount, permissions: set[str], bucket: str):
+    """One scope/filter policy for register rows and dashboard counters."""
+    assigned = work_item_scope(session, current, permissions)
+    created = GovernanceWorkItem.created_by_id == current.id
+    visible = [] if shared_queue_access(permissions) else [or_(assigned, created)]
+    open_item = GovernanceWorkItem.status.in_(OPEN_STATUSES)
+    if bucket == 'mine':
+        return [assigned, open_item]
+    if bucket == 'created':
+        return [created]
+    if bucket == 'pending':
+        return [*visible, open_item]
+    if bucket == 'approvals':
+        return [*visible, open_item, GovernanceWorkItem.kind == 'risk_approval']
+    if bucket == 'overdue':
+        return [*visible, open_item,
+                GovernanceWorkItem.due_at < datetime.combine(date.today(), datetime.min.time())]
+    if bucket == 'history':
+        return [*visible, GovernanceWorkItem.status.not_in(OPEN_STATUSES)]
+    return visible
+
+
 def work_queue_counts(session: Session, current: UserAccount, permissions: set[str]) -> dict:
-    """Shared queue counts include all requests; personal counts remain assignments."""
-    assigned=work_item_scope(session,current,permissions)
-    assigned_q=select(GovernanceWorkItem.id).where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
-    counts={'mine':session.scalar(select(func.count()).select_from(assigned_q.subquery())),
-        'overdue':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-           GovernanceWorkItem.status.in_(OPEN_STATUSES),GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time()),
-           *([] if shared_queue_access(permissions) else [assigned]))),
-        'pending':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-           GovernanceWorkItem.status.in_(OPEN_STATUSES),*([] if shared_queue_access(permissions) else [assigned]))),
-        'approvals':session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
-           GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES),
-           *([] if shared_queue_access(permissions) else [assigned])))}
-    return counts
+    """Each counter uses exactly the same scope as its linked filter."""
+    return {
+        bucket: session.scalar(select(func.count()).select_from(GovernanceWorkItem).where(
+            *work_bucket_predicates(session, current, permissions, bucket)))
+        for bucket in ('mine', 'pending', 'approvals', 'overdue')
+    }
 
 
 @app.get('/work-items',response_class=HTMLResponse)
@@ -1298,17 +1313,9 @@ def work_items_page(request: Request,bucket: str='',sort: str='due', direction: 
     if 'governance.tasks.read' not in permissions: raise HTTPException(403,'Missing work queue access')
     stmt=select(GovernanceWorkItem).options(joinedload(GovernanceWorkItem.finding).joinedload(Finding.vulnerability),
         joinedload(GovernanceWorkItem.assignee_user),joinedload(GovernanceWorkItem.assignee_role))
-    assigned=work_item_scope(session,current,permissions)
-    if not bucket: bucket='pending' if shared_queue_access(permissions) else 'mine'
-    if bucket=='mine': stmt=stmt.where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
-    elif bucket=='created': stmt=stmt.where(GovernanceWorkItem.created_by_id==current.id)
-    elif bucket=='overdue': stmt=stmt.where(GovernanceWorkItem.status.in_(OPEN_STATUSES),GovernanceWorkItem.due_at<datetime.combine(date.today(),datetime.min.time()))
-    elif bucket=='pending': stmt=stmt.where(GovernanceWorkItem.status.in_(OPEN_STATUSES))
-    elif bucket=='approvals': stmt=stmt.where(GovernanceWorkItem.kind=='risk_approval',GovernanceWorkItem.status.in_(OPEN_STATUSES))
-    elif bucket=='history': stmt=stmt.where(GovernanceWorkItem.status.not_in(OPEN_STATUSES))
-    elif bucket not in {'all'}: bucket='mine';stmt=stmt.where(assigned,GovernanceWorkItem.status.in_(OPEN_STATUSES))
-    if bucket in {'all','pending','overdue','history','approvals'} and not shared_queue_access(permissions):
-        stmt=stmt.where(assigned)
+    if bucket not in {'all', 'mine', 'created', 'pending', 'approvals', 'overdue', 'history'}:
+        bucket = 'all'
+    stmt = stmt.where(*work_bucket_predicates(session, current, permissions, bucket))
     stmt,sorting=ordered(stmt,sort,direction,{'id':GovernanceWorkItem.id,'due':GovernanceWorkItem.due_at,
         'status':GovernanceWorkItem.status,'type':GovernanceWorkItem.kind,
         'title':func.lower(GovernanceWorkItem.title)},default_key='due',default_dir='asc',tie=GovernanceWorkItem.id)
