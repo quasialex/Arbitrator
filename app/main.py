@@ -16,7 +16,7 @@ from sqlalchemy import select, func, or_, and_, case
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_session, init_db, SessionLocal
-from app.security import PUBLIC_ROUTES, ROUTE_PERMISSIONS, matched_route, add_security_headers, cross_origin_login
+from app.security import PUBLIC_ROUTES, ROUTE_PERMISSIONS, matched_route, add_security_headers, cross_origin_login, RequestBodyLimit
 from app.importers import ImportValidationError, MAX_UPLOAD_BYTES
 from app.connectors import (ConnectorError, has_tenable_credentials, save_tenable_credentials,
     delete_tenable_credentials, export_tenable_vulnerabilities, check_tenable_connection, check_servicenow_connection, connection_check, record_connection_check, clear_connection_check,
@@ -53,6 +53,8 @@ async def lifespan(_):
 
 app = FastAPI(title="Arbitrator", version="0.19.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+# Registered before the auth/response middleware: authorization runs before form parsing.
+app.add_middleware(RequestBodyLimit)
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 templates.env.globals["site_css_version"] = sha256(
     (BASE_DIR / "static" / "site.css").read_bytes()
@@ -62,7 +64,7 @@ templates.env.globals["site_css_version"] = sha256(
 @app.middleware('http')
 async def verify_identity(request: Request, call_next):
     route = matched_route(request)
-    if route in PUBLIC_ROUTES or request.url.path.startswith('/static/'):
+    if route in PUBLIC_ROUTES or (route is None and request.url.path.startswith('/static/')):
         return await call_next(request)
     raw = request.cookies.get(COOKIE_NAME, '')
     with SessionLocal() as db:

@@ -1,6 +1,7 @@
 """Explicit HTTP access policy and browser response protections."""
 from fastapi.routing import APIRoute
 from starlette.routing import Match
+from starlette.responses import PlainTextResponse
 
 # Entries are method + registered route template, not user-supplied path prefixes.
 # An empty tuple means authenticated account access; nonempty tuples are OR rules.
@@ -114,3 +115,59 @@ def cross_origin_login(request):
     expected = f"{request.url.scheme}://{request.url.netloc}"
     return (request.headers.get("sec-fetch-site") == "cross-site"
             or (origin is not None and origin != expected))
+
+
+class RequestBodyLimit:
+    """Bound form/multipart input before framework parsing, including chunked bodies.
+
+    The file importer separately enforces the stricter 2 MiB file limit.
+    This service has no streaming upload routes. Buffer at most 3 MiB per
+    authenticated request (or public login); an edge proxy should also bound
+    concurrent connections, body size and read timeouts.
+    """
+    def __init__(self, app, max_bytes=3 * 1024 * 1024):
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope.get("method") not in {"POST", "PUT", "PATCH", "DELETE"}:
+            await self.app(scope, receive, send)
+            return
+        lengths = [value for key, value in scope.get("headers", []) if key.lower() == b"content-length"]
+        if lengths:
+            try:
+                if len(lengths) != 1 or not lengths[0].isdigit():
+                    raise ValueError
+                length = int(lengths[0])
+            except ValueError:
+                await PlainTextResponse("Invalid Content-Length", status_code=400)(scope, receive, send)
+                return
+            if length > self.max_bytes:
+                await PlainTextResponse("Request body exceeds size limit", status_code=413)(scope, receive, send)
+                return
+        buffer = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            if message["type"] != "http.request":
+                continue
+            chunk = message.get("body", b"")
+            if len(buffer) + len(chunk) > self.max_bytes:
+                await PlainTextResponse("Request body exceeds size limit", status_code=413)(scope, receive, send)
+                return
+            buffer.extend(chunk)
+            if not message.get("more_body", False):
+                break
+        body = bytes(buffer)
+        del buffer
+        sent = False
+
+        async def replay():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay, send)

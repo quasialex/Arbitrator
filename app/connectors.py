@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
@@ -36,10 +37,16 @@ def _fernet() -> Fernet:
         raise ConnectorError('Server credential encryption key is invalid') from exc
 
 
+def _valid_tenable_key(value):
+    return (isinstance(value, str) and 8 <= len(value) <= 300
+            and re.fullmatch(r"[!-~]+", value) is not None
+            and not any(separator in value for separator in (";", "=")))
+
+
 def save_tenable_credentials(session: Session, user_id: int, access_key: str, secret_key: str) -> None:
     access_key, secret_key = access_key.strip(), secret_key.strip()
-    if not 8 <= len(access_key) <= 300 or not 8 <= len(secret_key) <= 300:
-        raise ConnectorError('Both Tenable API keys are required (8–300 characters)')
+    if not _valid_tenable_key(access_key) or not _valid_tenable_key(secret_key):
+        raise ConnectorError('Both Tenable API keys must be 8–300 printable ASCII characters without header separators')
     payload = json.dumps({'access_key': access_key, 'secret_key': secret_key}).encode('utf-8')
     ciphertext = _fernet().encrypt(payload).decode('ascii')
     saved = session.scalar(select(UserConnectorCredential).where(
@@ -73,9 +80,11 @@ def _read_credentials(session: Session, user_id: int) -> dict:
         raise ConnectorError('Connect your Tenable account under My Profile first')
     try:
         result=json.loads(_fernet().decrypt(record.ciphertext.encode('ascii')))
+        if not isinstance(result, dict) or not all(_valid_tenable_key(result.get(k)) for k in ('access_key', 'secret_key')):
+            raise ValueError('Invalid credential structure')
         return result
-    except (InvalidToken, ValueError, TypeError) as exc:
-        raise ConnectorError('Stored Tenable credentials could not be decrypted') from exc
+    except (InvalidToken, ValueError, TypeError):
+        raise ConnectorError('Stored Tenable credentials could not be decrypted or validated') from None
 
 
 def build_tenable_filters(*, severities=None, days=30, time_field='last_seen',
@@ -272,15 +281,30 @@ def has_servicenow_credentials(session: Session, user_id: int) -> bool:
     return _connector_row(session,user_id,'servicenow') is not None
 
 
+def validate_servicenow_url(instance_url):
+    """Allow only explicit HTTPS ServiceNow DNS origins, without userinfo or ports."""
+    error = 'Enter a valid HTTPS instance URL ending in .service-now.com'
+    if not isinstance(instance_url, str) or len(instance_url) > 400:
+        raise ConnectorError(error)
+    url = instance_url.strip().rstrip('/')
+    if not url.isascii() or any(ch.isspace() or ord(ch) < 33 or ord(ch) == 127 for ch in url) or '\\' in url:
+        raise ConnectorError(error)
+    try:
+        parsed = urlparse(url)
+        hostname = parsed.hostname
+    except ValueError:
+        raise ConnectorError(error) from None
+    if (parsed.scheme != 'https' or not hostname or parsed.netloc.lower() != hostname
+            or parsed.path or parsed.query or parsed.fragment
+            or len(hostname) > 160 or not hostname.endswith('.service-now.com')
+            or any(not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label)
+                   for label in hostname.split('.'))):
+        raise ConnectorError(error)
+    return url
+
+
 def save_servicenow_credentials(session: Session,user_id:int,instance_url:str,username:str,password:str):
-    url=instance_url.strip().rstrip('/')
-    parsed=urlparse(url)
-    # Narrow allowlist prevents turning this account-level feature into an SSRF proxy.
-    if (parsed.scheme!='https' or parsed.username or parsed.password or parsed.port or parsed.path not in ('','/') or
-        parsed.query or parsed.fragment or not parsed.hostname or
-        not parsed.hostname.endswith('.service-now.com') or len(parsed.hostname)>160 or
-        parsed.hostname.count('.')<2):
-        raise ConnectorError('Enter a valid HTTPS instance URL ending in .service-now.com')
+    url = validate_servicenow_url(instance_url)
     if not username.strip() or not password or len(username)>160 or len(password)>400:
         raise ConnectorError('Provide a ServiceNow account name and password')
     payload=json.dumps({'instance_url':url,'username':username.strip(),'password':password}).encode()
@@ -295,9 +319,14 @@ def save_servicenow_credentials(session: Session,user_id:int,instance_url:str,us
 def read_servicenow_credentials(session: Session,user_id:int):
     row=_connector_row(session,user_id,'servicenow')
     if not row: raise ConnectorError('Configure ServiceNow under Integrations first')
-    try: return json.loads(_fernet().decrypt(row.ciphertext.encode()))
+    try:
+        cfg = json.loads(_fernet().decrypt(row.ciphertext.encode()))
+        if not isinstance(cfg, dict) or not all(isinstance(cfg.get(k), str) and cfg[k] for k in ('instance_url', 'username', 'password')):
+            raise ValueError('Invalid credential structure')
+        cfg['instance_url'] = validate_servicenow_url(cfg['instance_url'])
+        return cfg
     except (InvalidToken,ValueError,TypeError):
-        raise ConnectorError('ServiceNow credentials cannot be decrypted') from None
+        raise ConnectorError('ServiceNow credentials cannot be decrypted or validated') from None
 
 
 def servicenow_request(session:Session,user_id:int,method:str,path:str,body=None,client:httpx.Client|None=None):
