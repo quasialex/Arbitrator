@@ -71,3 +71,40 @@ def test_asset_form_accepts_and_persists_dns_ip_service_code(web):
     with factory() as s:
         asset=s.get(Asset,asset_id)
         assert (asset.hostname,asset.ip_address,asset.service_code)==('srv01.corp.example','10.0.0.7','ORA001')
+
+
+def test_account_breadcrumbs_and_legacy_directory_labels(web):
+    from bs4 import BeautifulSoup
+    client, _ = web
+    login_as(client, "admin")
+    expected = {
+        "/admin/users": (1, "ACCOUNTS & PERMISSIONS"),
+        "/admin/roles": (2, "ACCESS ROLES"),
+        "/admin/users/new": (2, "NEW ACCOUNT"),
+        "/admin/connectors": (2, "CONNECTOR STATUS"),
+        "/account/password": (2, "PASSWORD"),
+        "/integrations": (2, "ORGANIZATION INTEGRATIONS"),
+        "/ownership/approvers": (2, "LEGACY DECISION CONTACTS"),
+        "/ownership/roles": (2, "CONTACT ROLE LABELS"),
+    }
+    for path, (count, final_label) in expected.items():
+        response = client.get(path)
+        assert response.status_code == 200
+        page = BeautifulSoup(response.text, "html.parser")
+        crumb = page.select_one("nav.breadcrumb")
+        assert len(crumb.select(".breadcrumb-divider")) == count
+        assert crumb.get_text(" ", strip=True).endswith(final_label)
+        assert all(separator.get_text(strip=True) == "/" for separator in crumb.select(".breadcrumb-divider"))
+        if path in ("/ownership/approvers", "/ownership/roles"):
+            assert page.select_one('.heading a[href="/admin/roles"]')
+            assert "grant" in page.select_one(".heading p").get_text()
+    teams = BeautifulSoup(client.get("/ownership/teams").text, "html.parser")
+    assert teams.select_one('.heading a[href="/ownership/approvers"]').get_text(strip=True) == "Legacy decision contacts"
+    assert teams.select_one('a.nav-link[href="/ownership/teams"]').get_text(strip=True) == "Remediation teams"
+    login_as(client, "viewer")
+    assert client.get("/admin/roles").status_code == 403
+    assert client.get("/ownership/roles").status_code == 403
+    teams = BeautifulSoup(client.get("/ownership/teams").text, "html.parser")
+    assert not teams.select_one('.heading a[href="/ownership/approvers"]')
+    integrations = BeautifulSoup(client.get("/integrations").text, "html.parser")
+    assert not integrations.select_one('nav.breadcrumb a[href="/admin/users"]')

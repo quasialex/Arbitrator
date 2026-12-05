@@ -181,3 +181,7 @@ The Governance register (/governance) tracks finding-level ownership, triage and
 ### Overview tile consistency and decision history
 
 All overview statistics share the same tile component, full-card link behavior, centered typography, hover/focus treatment and responsive layout. A destination is linked only when the current account has its read permission. The historical Governance actions count links to /governance/actions, a paginated, read-only register of individual GovernanceDecision records (including superseded decisions), authorized by governance.read. This is separate from finding-level current outcomes and work-item status history. No schema or decision-authority change is introduced. Newly seeded sample work items already use two shared requests and one named administrator assignment; pre-existing role responsibility is preserved until an authorized explicit reassignment.
+
+### Legacy decision contacts versus access roles
+
+The historical DecisionMaker and GovernanceRole records are contact-directory data, not access control. New interactive decisions record the authenticated UserAccount actor and require the relevant capability. Access roles under Accounts & permissions are the authoritative permission catalog. The older directory is explicitly labeled Legacy decision contacts and Contact role labels, retained for compatibility with historical decisions and contact maintenance. No database rows, role grants or legacy endpoints are removed in this interface clarification. Remediation teams remain distinct finding owners.

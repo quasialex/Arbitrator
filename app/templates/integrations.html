@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% block breadcrumb %}INTEGRATIONS{% endblock %}
+{% extends 'base.html' %}{% block breadcrumb %}{% if can("accounts.manage") %}<a href="/admin/users">ACCOUNTS &amp; PERMISSIONS</a><span class="breadcrumb-divider" aria-hidden="true">/</span>{% endif %}ORGANIZATION INTEGRATIONS{% endblock %}
 {% block content %}
 <div class="heading"><div><div class="eyebrow">CONNECTIONS</div><h1>Integrations</h1><p>Shared, organization-wide connectors and assignment groups.</p></div></div>
 {% if error %}<div class="alert error" role="alert">{{error}}</div>{% endif %}
