@@ -276,7 +276,7 @@ class LoginSession(Base):
 
 
 class GovernanceWorkItem(Base):
-    """A shared queue request with optional user or role responsibility, separate from final decisions."""
+    """A shared queue request with optional individual responsibility; legacy role references are retained."""
     __tablename__ = "governance_work_items"
     id: Mapped[int] = mapped_column(primary_key=True)
     finding_id: Mapped[int] = mapped_column(ForeignKey("findings.id"), nullable=False, index=True)

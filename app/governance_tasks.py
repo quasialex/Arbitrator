@@ -9,7 +9,7 @@ from datetime import date, datetime
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from app.models import (Finding, GovernanceWorkItem, GovernanceWorkEvent, UserAccount,
-                        AccessRole, UserRole, RolePermission, utcnow)
+                        UserRole, utcnow)
 from app.workflows import record_authenticated_decision
 
 KINDS = {"escalation": "Escalation", "risk_approval": "Risk approval", "remediation_review": "Remediation review"}
@@ -57,41 +57,33 @@ def eligible_task_kinds(permissions):
 
 
 def assignment_options(session):
-    """Eligible users and roles, including task kinds for the form filter."""
+    """Only active accounts with effective authority for at least one task kind."""
     users = session.scalars(select(UserAccount).where(UserAccount.is_active.is_(True))
-                            .order_by(UserAccount.name)).all()
-    roles = session.scalars(select(AccessRole).order_by(AccessRole.name)).all()
-    return (
-        [(u, kinds) for u in users if (kinds := eligible_task_kinds(account_permissions(u)))],
-        [(r, kinds) for r in roles if (kinds := eligible_task_kinds({p.permission for p in r.permissions}))],
-    )
+                            .order_by(UserAccount.name, UserAccount.id)).all()
+    return [(u, kinds) for u in users if (kinds := eligible_task_kinds(account_permissions(u)))]
 
 
 def validate_assignment(session, kind, user_id, role_id):
-    if user_id is not None and role_id is not None:
-        raise ValueError('Choose at most one user or access role')
+    # The role foreign key remains readable for old records and audit history.
+    # No new assignment may target a role, including direct service calls.
+    if role_id is not None:
+        raise ValueError('Choose the shared governance queue or an eligible user; role assignments are no longer supported')
     if user_id is not None:
         account = session.get(UserAccount, user_id)
         if not account or not account.is_active:
             raise ValueError('Choose an active user')
         if kind not in eligible_task_kinds(account_permissions(account)):
             raise ValueError('Selected user lacks the permission required for this task type')
-    if role_id is not None:
-        role = session.get(AccessRole, role_id)
-        if not role:
-            raise ValueError('Choose a registered role')
-        if kind not in eligible_task_kinds({p.permission for p in role.permissions}):
-            raise ValueError('Selected role lacks the permission required for this task type')
 
 
 def parse_assignee(value):
-    """The shared queue is the default, with optional specific responsibility."""
+    """Parse only the shared queue or a specific account; never a role."""
     if value in {'', 'queue'}:
         return None, None
-    typ, number = value.split(':', 1)
-    if typ not in {'user', 'role'} or not number.isascii() or not number.isdecimal() or len(number) > 18 or int(number) <= 0:
-        raise ValueError('Choose a valid assignee')
-    return (int(number), None) if typ == 'user' else (None, int(number))
+    typ, sep, number = value.partition(':')
+    if not sep or typ != 'user' or not number.isascii() or not number.isdecimal() or len(number) > 18 or int(number) <= 0:
+        raise ValueError('Choose the shared governance queue or an eligible user; role assignments are no longer supported')
+    return int(number), None
 
 
 def allowed_work_statuses(session: Session, item: GovernanceWorkItem, actor_id: int,
@@ -121,8 +113,6 @@ def create_work_item(session: Session, *, finding_id: int, kind: str, title: str
                      description: str, assignee_user_id: int | None, assignee_role_id: int | None,
                      due_date: str, created_by_id: int) -> GovernanceWorkItem:
     if kind not in KINDS: raise ValueError("Select a valid work item type")
-    if assignee_user_id is not None and assignee_role_id is not None:
-        raise ValueError("Choose at most one user or access role")
     if not session.get(Finding, finding_id): raise ValueError("Finding not found")
     creator = session.get(UserAccount, created_by_id)
     if not creator or not creator.is_active: raise ValueError("Active creator required")
