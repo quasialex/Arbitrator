@@ -242,10 +242,10 @@ def test_all_overview_statistics_use_identical_full_card_links(web):
     assert not overview.select(".metric-number-link")
     for card in cards:
         children = [child for child in card.find_all("div", recursive=False)]
-        assert "metric-value" in children[0]["class"]
-        assert "metric-label" in children[1]["class"]
-        if len(children) > 2:
-            assert len(children) == 3 and "metric-note" in children[2]["class"]
+        is_summary = "dashboard-summary-grid" in card.parent.get("class", [])
+        expected = ["metric-label", "metric-value", "metric-note"] if is_summary else ["metric-value", "metric-label"]
+        assert len(children) == len(expected)
+        assert all(cls in child["class"] for child, cls in zip(children, expected))
         assert card.select_one(".metric-label")
         assert card.select_one(".metric-value")
         assert not card.select("a")

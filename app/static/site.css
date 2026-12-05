@@ -455,7 +455,7 @@ textarea {resize:vertical;max-width:100%;box-sizing:border-box;}
   display:grid;grid-template-rows:32px minmax(28px,auto);align-content:center;justify-items:center;
   gap:4px;min-width:0;min-height:104px;padding:14px 12px;text-align:center;
 }
-.dashboard-summary-grid .dashboard-tile{grid-template-rows:32px minmax(28px,auto) minmax(28px,auto);min-height:128px}
+.dashboard-summary-grid .dashboard-tile{grid-template-rows:minmax(28px,auto) 32px minmax(28px,auto);min-height:128px}
 .dashboard-tile .metric-label{align-self:center;line-height:1.4;overflow-wrap:anywhere;letter-spacing:.9px;font-size:10px}
 .dashboard-summary-grid .dashboard-tile .metric-note{align-self:start;line-height:1.4;overflow-wrap:anywhere;font-size:11px}
 .dashboard-summary-grid .dashboard-tile .metric-value,.dashboard-outcome-grid .dashboard-tile .metric-value,.dashboard-queue .dashboard-tile .metric-value{
