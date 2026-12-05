@@ -107,7 +107,7 @@ def test_dashboard_work_counters_match_manager_and_assignee_queues(web):
                 title=f"Review by {assignee}", description="Synthetic approval request.",
                 assignee_user_id=users[assignee], assignee_role_id=None,
                 due_date=(date.today()-timedelta(days=1)).isoformat(), created_by_id=users["admin"])
-    for username, expected in (("admin", [1, 2, 2]), ("approver", [1, 1, 1]), ("viewer", [0, 0, 0])):
+    for username, expected in (("admin", [1, 2, 2, 2]), ("approver", [1, 1, 1, 1]), ("viewer", [0, 0, 0, 0])):
         login_as(client, username)
         page = soup(client, "/")
         cards = page.select(".dashboard-queue-metric")
@@ -169,3 +169,57 @@ def test_shared_forms_constrain_textarea_width_and_keep_paired_fields_bounded():
         for textarea in page.select("textarea"):
             form = textarea.find_parent("form")
             assert form is not None and "upload-form" in form.get("class", []), path.name
+
+
+def test_governance_default_all_and_both_summaries_share_authorized_scope(web):
+    from app.auth import PERMISSIONS
+    from app.governance_tasks import update_work_item
+    client, factory = web
+    users, _, findings = seed(factory)
+    with factory() as db:
+        records = [
+            ("Assigned admin review", "remediation_review", "admin", "admin", 3),
+            ("Analyst submitted risk", "risk_approval", None, "analyst", 4),
+            ("Overdue shared escalation", "escalation", None, "admin", -1),
+            ("Assigned analyst escalation", "escalation", "analyst", "admin", 5),
+            ("Historical completed review", "remediation_review", None, "admin", -2),
+        ]
+        for title, kind, assignee, creator, days in records:
+            item = create_work_item(db, finding_id=findings["Weak TLS"], kind=kind,
+                title=title, description="Synthetic work request.",
+                assignee_user_id=users[assignee] if assignee else None, assignee_role_id=None,
+                due_date=(date.today()+timedelta(days=days)).isoformat(), created_by_id=users[creator])
+            if title == "Historical completed review":
+                update_work_item(db, item_id=item.id, actor_id=users["admin"], permissions=set(PERMISSIONS),
+                                 status="completed", rationale="Synthetic review completed.")
+
+    expectations = [
+        ("admin", [1, 4, 1, 1], {r[0] for r in records}),
+        ("analyst", [1, 2, 1, 0], {"Analyst submitted risk", "Assigned analyst escalation"}),
+        ("approver", [0, 0, 0, 0], set()),
+        ("viewer", [0, 0, 0, 0], set()),
+    ]
+    for username, expected, titles in expectations:
+        login_as(client, username)
+        overview = soup(client, "/")
+        queue = soup(client, "/work-items")
+        assert queue.select_one(".tab-links .chosen").get_text(strip=True) == "All"
+        assert {a.get_text(strip=True) for a in queue.select("tbody a.table-primary")} == titles
+        assert {a.get_text(strip=True) for a in soup(client, "/work-items?bucket=all").select("tbody a.table-primary")} == titles
+        header_link = overview.select_one(".dashboard-queue-header a")
+        assert header_link["href"] == "/work-items"
+        assert overview.select_one('a.nav-link[href="/work-items"]').get_text(strip=True) == "Governance work"
+        assert overview.select_one('a.nav-link[href="/governance"]').get_text(strip=True) == "Governance register"
+        dashboard_cards = overview.select(".dashboard-queue-metric")
+        queue_cards = queue.select(".work-queue-summary .metric")
+        expected_links = ["/work-items?bucket=" + bucket for bucket in ("mine", "pending", "approvals", "overdue")]
+        assert [card["href"] for card in dashboard_cards] == [card["href"] for card in queue_cards] == expected_links
+        assert [int(card.select_one("strong").get_text(strip=True)) for card in dashboard_cards] == expected
+        assert [int(card.select_one(".metric-value").get_text(strip=True)) for card in queue_cards] == expected
+        for href, count in zip(expected_links, expected):
+            assert len(soup(client, href).select("tbody a.table-primary")) == count
+        if username == "admin":
+            register = soup(client, "/governance")
+            assert register.select_one("h1").get_text(strip=True) == "Governance register"
+            assert len(register.select("tbody a.table-primary")) == 3
+            assert len(queue.select("tbody a.table-primary")) == 5

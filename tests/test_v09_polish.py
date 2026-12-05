@@ -19,7 +19,7 @@ def test_sidebar_order_and_provisional_brand(web):
     assert 'Arbitrator' in html
     assert 'FindingHarbor' not in html
     assert html.index('href="/work-items" class="nav-link') < html.index('href="/assessments" class="nav-link')
-    assert 'My work' in html
+    assert 'Governance work' in html
     assert 'class="focus-bar"' not in html
     assert '<a href="/findings?severity=Critical"' in html
 

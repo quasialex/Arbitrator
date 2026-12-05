@@ -10,7 +10,7 @@ from app.governance_tasks import create_work_item
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_dashboard_three_clickable_work_counters_without_preview(web):
+def test_dashboard_four_clickable_work_counters_without_preview(web):
     client, factory = web
     fid = load_finding(factory)
     with factory() as db:
@@ -21,7 +21,8 @@ def test_dashboard_three_clickable_work_counters_without_preview(web):
                          due_date=(date.today() + timedelta(days=3)).isoformat())
     login_as(client, 'approver')
     html = client.get('/').text
-    assert html.count('class="dashboard-queue-metric"') == 3
+    assert html.count('class="dashboard-queue-metric"') == 4
+    assert 'href="/work-items?bucket=pending" class="dashboard-queue-metric"><strong>1</strong>' in html
     assert 'href="/work-items?bucket=mine" class="dashboard-queue-metric"><strong>1</strong>' in html
     assert 'href="/work-items?bucket=approvals" class="dashboard-queue-metric"><strong>1</strong>' in html
     assert 'href="/work-items?bucket=overdue" class="dashboard-queue-metric"><strong>0</strong>' in html

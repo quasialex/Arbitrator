@@ -22,7 +22,7 @@ def test_overview_layout_and_branding(web):
     assert html.index('UNASSIGNED FINDINGS') < html.index('class="panel dashboard-queue"')
     assert html.index('class="panel dashboard-queue"') < html.index('Findings by severity')
     assert html.index('Findings by severity') < html.index('Latest findings')
-    assert 'View my work' in html
+    assert 'View governance work' in html
     assert 'My next actions' not in html
     assert client.get('/assessments').status_code == 200
     assert '+ New assessment' in client.get('/assessments').text
