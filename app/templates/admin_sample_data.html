@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block breadcrumb %}<a href="/admin/users">ACCOUNTS</a><span class="breadcrumb-divider">/</span>SAMPLE DATA{% endblock %}
+{% block breadcrumb %}<a href="/admin/users">ACCOUNTS &amp; PERMISSIONS</a><span class="breadcrumb-divider" aria-hidden="true">/</span>SAMPLE DATA{% endblock %}
 {% block content %}
 <div class="heading"><div><div class="eyebrow">WORKSPACE SETUP</div><h1>Sample assessment campaign</h1><p>Explore Arbitrator with fictional assessments, findings and governance decisions.</p></div><a class="button" href="/imports">Import center</a></div>
 {% if notice %}<div class="alert success" role="status">{{notice}}</div>{% endif %}
