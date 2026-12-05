@@ -1,0 +1,22 @@
+# Only release source and fictional fixtures enter the build context.
+**
+!Containerfile
+!pyproject.toml
+!constraints-release.txt
+!app/
+!app/**
+!scripts/
+!scripts/**
+!sample_data/
+!sample_data/**
+**/__pycache__/
+**/*.py[cod]
+**/*.sqlite3
+**/*.sqlite3-*
+**/*.db
+**/*.db-*
+**/.env*
+**/.secrets/
+**/private_data/
+**/private/
+**/*.log

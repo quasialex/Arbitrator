@@ -4,7 +4,7 @@
 
 Arbitrator is a Python/FastAPI application for consolidating security assessment results, assigning remediation responsibility and recording risk-governance decisions. It supports multi-source evidence, traceable finding histories, role-based access controls and governance work items.
 
-> **Status:** v0.19.0 — feature-complete functional baseline (development preview). Suitable for local demonstration and authorized test data. Not independently security-audited or production-hardened. Tenable and ServiceNow connectors have automated mocked tests but still require live-environment validation.
+> **Status:** v0.20.0 — capstone release baseline. Suitable for local demonstration and authorized test data; not independently security-audited or production-hardened. Tenable and ServiceNow connectors have automated mocked tests but still require live-environment validation.
 
 ## Features
 
@@ -22,6 +22,18 @@ Arbitrator is a Python/FastAPI application for consolidating security assessment
 See [Changelog](CHANGELOG.md) for the functional baseline and validation limitations.
 
 ## Quick start
+
+For the packaged deployment, see [Container deployment](docs/DEPLOYMENT.md). From a clean source checkout, build with Podman or Docker:
+
+```bash
+podman build -f Containerfile -t localhost/arbitrator:0.20.0 .
+ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0 podman compose run --rm arbitrator python -m scripts.create_admin
+ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0 podman compose up -d
+```
+
+Open <http://127.0.0.1:8001/>. Podman Compose requires a compatible external Compose provider; Docker users can substitute `docker` for `podman`. The named data volume preserves the SQLite database. Create the initial administrator only once. The stable versioned registry image is published by the tag-triggered release workflow after validation; until then, build locally.
+
+### Native Python installation
 
 Requires Python 3.11+.
 
@@ -79,6 +91,8 @@ Never commit credentials, access tokens or production scan data. A saved connect
 - [Architecture and data model](docs/ARCHITECTURE.md)
 - [Importer formats](docs/IMPORT_FORMATS.md)
 - [Data management, backup and restore](docs/DATA_MANAGEMENT.md)
+- [Container deployment and release procedure](docs/DEPLOYMENT.md)
+- [v0.20.0 release notes](docs/releases/v0.20.0.md)
 - [Validation approach](docs/VALIDATION.md)
 
 ## Contributing
