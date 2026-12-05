@@ -276,7 +276,7 @@ class LoginSession(Base):
 
 
 class GovernanceWorkItem(Base):
-    """A task assigned to an account or a role, separate from the final governance decision."""
+    """A shared queue request with optional user or role responsibility, separate from final decisions."""
     __tablename__ = "governance_work_items"
     id: Mapped[int] = mapped_column(primary_key=True)
     finding_id: Mapped[int] = mapped_column(ForeignKey("findings.id"), nullable=False, index=True)

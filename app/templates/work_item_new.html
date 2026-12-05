@@ -6,6 +6,22 @@
 <label>Task type</label><select name="kind" required>{% for key,label in kinds.items() %}<option value="{{key}}">{{label}}</option>{% endfor %}</select>
 <label>Title</label><input name="title" required minlength="4" maxlength="240" placeholder="Review remediation plan">
 <label>Details</label><textarea name="description" rows="4" maxlength="5000" placeholder="Context and expected outcome"></textarea>
-<label>Responsibility (optional)</label><p class="field-hint">Requests go to the shared governance queue by default. Review and approval authority depend on permissions, not assignment.</p><select name="assignee"><option value="queue" selected>Shared governance queue (no assignee)</option><optgroup label="Users">{% for u in users %}<option value="user:{{u.id}}">{{u.name}} ({{u.username}})</option>{% endfor %}</optgroup><optgroup label="Roles">{% for role in roles %}<option value="role:{{role.id}}">{{role.name}} (role queue)</option>{% endfor %}</optgroup></select>
+<label>Responsibility (optional)</label><p class="field-hint">Requests go to the shared governance queue by default. Review and approval authority depend on permissions, not assignment.</p><select name="assignee"><option value="queue" selected>Shared governance queue (no assignee)</option><optgroup label="Users">{% for u, eligible_kinds in users %}<option value="user:{{u.id}}" data-kinds="{{eligible_kinds|join(' ')}}">{{u.name}} ({{u.username}})</option>{% endfor %}</optgroup><optgroup label="Roles">{% for role, eligible_kinds in roles %}<option value="role:{{role.id}}" data-kinds="{{eligible_kinds|join(' ')}}">{{role.name}} (role queue)</option>{% endfor %}</optgroup></select>
 <label>Due date</label><input name="due_date" type="date" required><button class="button primary">Create work item</button>
-</form></section></div>{% endblock %}
+</form></section></div>
+<script>
+(() => {
+  const form = document.querySelector('form[action="/work-items/create"]');
+  const kind = form.elements.kind, assignee = form.elements.assignee;
+  function refreshAssignees() {
+    for (const option of assignee.querySelectorAll('option[data-kinds]')) {
+      const allowed = option.dataset.kinds.split(' ').includes(kind.value);
+      option.disabled = !allowed;
+      option.hidden = !allowed;
+    }
+    if (assignee.selectedOptions[0]?.disabled) assignee.value = 'queue';
+  }
+  kind.addEventListener('change', refreshAssignees);
+  refreshAssignees();
+})();
+</script>{% endblock %}

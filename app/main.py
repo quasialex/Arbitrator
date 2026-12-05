@@ -32,7 +32,7 @@ from app.auth import (COOKIE_NAME, PERMISSIONS, seed_roles, hash_password, verif
                       login, revoke_session, resolve_session, assign_roles, update_role)
 import secrets
 import json
-from app.governance_tasks import KINDS, OPEN_STATUSES, create_work_item, update_work_item, task_assigned, reassign_work_item, allowed_work_statuses, shared_queue_access, can_view_work_item, parse_assignee
+from app.governance_tasks import KINDS, OPEN_STATUSES, create_work_item, update_work_item, task_assigned, reassign_work_item, allowed_work_statuses, shared_queue_access, can_view_work_item, parse_assignee, assignment_options
 from app.workflows import (edit_asset, assign_assets, assign_finding, create_team,
                            create_decision_maker, record_decision, record_authenticated_decision, update_team, update_decision_maker)
 
@@ -1325,10 +1325,10 @@ def work_items_page(request: Request,bucket: str='',sort: str='due', direction: 
 @app.get('/work-items/new',response_class=HTMLResponse)
 def new_work_item_page(request:Request,finding_id:int=0,session:Session=Depends(get_session)):
     if 'governance.tasks.create' not in request.state.permissions: raise HTTPException(403,'Cannot create work items')
+    users, roles = assignment_options(session)
     return page(request,'work_item_new.html',finding_id=finding_id,
        findings=session.scalars(select(Finding).options(joinedload(Finding.vulnerability)).order_by(Finding.id.desc())).all(),
-       users=session.scalars(select(UserAccount).where(UserAccount.is_active.is_(True)).order_by(UserAccount.name)).all(),
-       roles=session.scalars(select(AccessRole).order_by(AccessRole.name)).all(),
+       users=users, roles=roles,
        kinds=KINDS,active='work-items',error=request.query_params.get('error'))
 
 
@@ -1359,11 +1359,12 @@ def work_item_detail(item_id:int,request:Request,session:Session=Depends(get_ses
     perms=request.state.permissions;user=request.state.current_user
     if not can_view_work_item(session,item,user.id,perms):
         raise HTTPException(403,'Work item not available to you')
+    users, roles = assignment_options(session) if 'governance.tasks.manage' in perms else ([], [])
     return page(request,'work_item_detail.html',item=item,can_approve='governance.tasks.approve' in perms,
        can_resolve='governance.tasks.resolve' in perms,can_manage='governance.tasks.manage' in perms,
        allowed_statuses=allowed_work_statuses(session,item,user.id,perms),
-       users=session.scalars(select(UserAccount).where(UserAccount.is_active.is_(True)).order_by(UserAccount.name)).all(),
-       roles=session.scalars(select(AccessRole).order_by(AccessRole.name)).all(),
+       users=[u for u,kinds in users if item.kind in kinds],
+       roles=[r for r,kinds in roles if item.kind in kinds],
        active='work-items',error=request.query_params.get('error'),notice=request.query_params.get('notice'))
 
 
@@ -1389,5 +1390,6 @@ def reassign_work_item_route(item_id:int,request:Request,assignee:str=Form(...),
     except ValueError: return redirect_to(f'/work-items/{item_id}',error='Choose a valid assignee')
     try: reassign_work_item(session,item_id=item_id,actor_id=request.state.current_user.id,
               assignee_user_id=uid,assignee_role_id=rid,due_date=due_date,note=note)
+    except PermissionError as exc: raise HTTPException(403,str(exc)) from None
     except ValueError as exc: return redirect_to(f'/work-items/{item_id}',error=str(exc))
     return redirect_to(f'/work-items/{item_id}',notice='Assignment updated')

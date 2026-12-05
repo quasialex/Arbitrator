@@ -42,6 +42,48 @@ def can_view_work_item(session, item, actor_id, permissions):
              or task_assigned(session, item, actor_id)))
 
 
+def account_permissions(account):
+    from app.auth import PERMISSIONS
+    return set(PERMISSIONS) if account.is_superuser else {
+        p.permission for link in account.roles for p in link.role.permissions
+    }
+
+
+def eligible_task_kinds(permissions):
+    if 'governance.tasks.read' not in permissions:
+        return []
+    return [kind for kind in KINDS if
+            ('governance.tasks.approve' if kind == 'risk_approval' else 'governance.tasks.resolve') in permissions]
+
+
+def assignment_options(session):
+    """Eligible users and roles, including task kinds for the form filter."""
+    users = session.scalars(select(UserAccount).where(UserAccount.is_active.is_(True))
+                            .order_by(UserAccount.name)).all()
+    roles = session.scalars(select(AccessRole).order_by(AccessRole.name)).all()
+    return (
+        [(u, kinds) for u in users if (kinds := eligible_task_kinds(account_permissions(u)))],
+        [(r, kinds) for r in roles if (kinds := eligible_task_kinds({p.permission for p in r.permissions}))],
+    )
+
+
+def validate_assignment(session, kind, user_id, role_id):
+    if user_id is not None and role_id is not None:
+        raise ValueError('Choose at most one user or access role')
+    if user_id is not None:
+        account = session.get(UserAccount, user_id)
+        if not account or not account.is_active:
+            raise ValueError('Choose an active user')
+        if kind not in eligible_task_kinds(account_permissions(account)):
+            raise ValueError('Selected user lacks the permission required for this task type')
+    if role_id is not None:
+        role = session.get(AccessRole, role_id)
+        if not role:
+            raise ValueError('Choose a registered role')
+        if kind not in eligible_task_kinds({p.permission for p in role.permissions}):
+            raise ValueError('Selected role lacks the permission required for this task type')
+
+
 def parse_assignee(value):
     """The shared queue is the default, with optional specific responsibility."""
     if value in {'', 'queue'}:
@@ -83,20 +125,7 @@ def create_work_item(session: Session, *, finding_id: int, kind: str, title: str
     if not session.get(Finding, finding_id): raise ValueError("Finding not found")
     creator = session.get(UserAccount, created_by_id)
     if not creator or not creator.is_active: raise ValueError("Active creator required")
-    needed = 'governance.tasks.approve' if kind == 'risk_approval' else 'governance.tasks.resolve'
-    if assignee_user_id:
-        account = session.get(UserAccount, assignee_user_id)
-        if not account or not account.is_active: raise ValueError("Choose an active user")
-        role_ids = select(UserRole.role_id).where(UserRole.user_id==assignee_user_id)
-        if not account.is_superuser and not session.scalar(select(RolePermission.id).where(
-                RolePermission.role_id.in_(role_ids),RolePermission.permission==needed).limit(1)):
-            raise ValueError("Selected user lacks the permission required for this task type")
-    if assignee_role_id:
-        role = session.get(AccessRole, assignee_role_id)
-        if not role: raise ValueError("Choose a registered role")
-        if not session.scalar(select(RolePermission.id).where(
-               RolePermission.role_id==assignee_role_id,RolePermission.permission==needed).limit(1)):
-            raise ValueError("Selected role lacks the permission required for this task type")
+    validate_assignment(session, kind, assignee_user_id, assignee_role_id)
     title = title.strip(); description = description.strip()
     if not 4 <= len(title) <= 240: raise ValueError("Title must contain 4–240 characters")
     if len(description) > 5000: raise ValueError("Description too long")
@@ -132,7 +161,8 @@ def update_work_item(session: Session, *, item_id: int, actor_id: int, permissio
     # A competing terminal transition cannot create a second decision for this item.
     try:
         changed = session.execute(update(GovernanceWorkItem).where(
-            GovernanceWorkItem.id == item_id, GovernanceWorkItem.status == old
+            GovernanceWorkItem.id == item_id, GovernanceWorkItem.status == old,
+            GovernanceWorkItem.updated_at == item.updated_at
         ).values(status=status, updated_at=utcnow()).execution_options(synchronize_session=False))
         if changed.rowcount != 1:
             raise ValueError('Work item changed; reload before taking another action')
@@ -150,32 +180,34 @@ def update_work_item(session: Session, *, item_id: int, actor_id: int, permissio
 
 def reassign_work_item(session:Session,*,item_id:int,actor_id:int,assignee_user_id:int|None,
                        assignee_role_id:int|None,due_date:str,note:str) -> GovernanceWorkItem:
-    """Only callable after a manager permission check at the HTTP boundary."""
+    """Reassignment requires a current active manager and an unchanged open item."""
     item=session.get(GovernanceWorkItem,item_id)
     if not item: raise ValueError('Work item not found')
     if item.status not in OPEN_STATUSES: raise ValueError('Only open work items can be reassigned')
-    if assignee_user_id is not None and assignee_role_id is not None: raise ValueError('Choose at most one user or role')
-    needed='governance.tasks.approve' if item.kind=='risk_approval' else 'governance.tasks.resolve'
-    if assignee_user_id:
-        user=session.get(UserAccount,assignee_user_id)
-        if not user or not user.is_active: raise ValueError('Select an active user')
-        if not user.is_superuser and not session.scalar(select(RolePermission.id).where(
-              RolePermission.role_id.in_(select(UserRole.role_id).where(UserRole.user_id==user.id)),
-              RolePermission.permission==needed).limit(1)):
-            raise ValueError('Selected user lacks task permission')
-    if assignee_role_id:
-        if not session.scalar(select(RolePermission.id).where(RolePermission.role_id==assignee_role_id,
-                          RolePermission.permission==needed).limit(1)):
-            raise ValueError('Selected role lacks task permission')
+    actor = session.get(UserAccount, actor_id)
+    if not actor or not actor.is_active or 'governance.tasks.manage' not in account_permissions(actor):
+        raise PermissionError('Manager permission required')
+    validate_assignment(session, item.kind, assignee_user_id, assignee_role_id)
     try: due=datetime.strptime(due_date,'%Y-%m-%d')
     except ValueError: raise ValueError('Due date must use YYYY-MM-DD') from None
     if not 8<=len(note.strip())<=5000: raise ValueError('Provide a reason for reassignment')
     old_assignee = (f'user:{item.assignee_user_id}' if item.assignee_user_id else f'role:{item.assignee_role_id}' if item.assignee_role_id else 'shared queue')
     new_assignee = (f'user:{assignee_user_id}' if assignee_user_id else f'role:{assignee_role_id}' if assignee_role_id else 'shared queue')
     old_due = item.due_at.date().isoformat()
-    item.assignee_user_id=assignee_user_id; item.assignee_role_id=assignee_role_id
-    item.due_at=due;item.updated_at=utcnow()
     history_note = f'{old_assignee} → {new_assignee}; due {old_due} → {due.date().isoformat()}. {note.strip()}'
-    session.add(GovernanceWorkEvent(work_item_id=item.id,actor_user_id=actor_id,event='reassigned',
-                                    from_status=item.status,to_status=item.status,note=history_note))
-    session.commit();return item
+    try:
+        changed = session.execute(update(GovernanceWorkItem).where(
+            GovernanceWorkItem.id == item_id, GovernanceWorkItem.status == item.status,
+            GovernanceWorkItem.updated_at == item.updated_at
+        ).values(assignee_user_id=assignee_user_id, assignee_role_id=assignee_role_id,
+                 due_at=due, updated_at=utcnow()).execution_options(synchronize_session=False))
+        if changed.rowcount != 1:
+            raise ValueError('Work item changed; reload before reassigning')
+        session.add(GovernanceWorkEvent(work_item_id=item.id,actor_user_id=actor_id,event='reassigned',
+                                        from_status=item.status,to_status=item.status,note=history_note))
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    session.refresh(item)
+    return item
