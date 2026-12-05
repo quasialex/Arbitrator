@@ -10,5 +10,5 @@ python -m coverage erase
 for ((offset=0; offset<${#tests[@]}; offset+=8)); do
   python -m pytest -q "${tests[@]:offset:8}" --cov=app --cov-append --cov-report=
 done
-python -m coverage report -m
 python -m coverage xml
+python -m coverage report -m --fail-under=90
