@@ -124,7 +124,7 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--without-service-mapping", action="store_true")
     parser.add_argument("--require-target", action="store_true",
-                        help="Fail after reporting if precision/recall are below 90% or a hard-safety violation exists")
+                        help="Fail after reporting if precision/recall are below 90 percent or a hard-safety violation exists")
     args = parser.parse_args()
     result = evaluate(args.fixture, without_service_mapping=args.without_service_mapping)
     report = json.dumps(result, indent=2) + "\n"

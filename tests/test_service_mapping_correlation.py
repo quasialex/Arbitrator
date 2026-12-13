@@ -147,3 +147,35 @@ def test_asset_identity_link_does_not_authorize_cross_asset_port_exception(db_se
     review_identity(db_session, findings[0].asset_id, findings[1].asset_id,
                     reviewer.id, "confirm", "Synthetic approved asset identity link.")
     assert all(not find_candidates(db_session, f.id) for f in findings)
+
+
+def test_evaluation_cli_help():
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "-m", "scripts.evaluate_identifier_validation", "--help"],
+        capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--require-target" in result.stdout
+    assert "90 percent" in " ".join(result.stdout.split())
+
+
+@pytest.mark.parametrize("fixture,expected_exit", [(FIXTURE, 1), (ENRICHED, 0), (STRESS, 0)],
+                         ids=["raw", "enriched", "stress"])
+def test_evaluation_cli_reports_before_enforcing_target(fixture, expected_exit, tmp_path):
+    import subprocess
+    import sys
+
+    output = tmp_path / "report.json"
+    result = subprocess.run(
+        [sys.executable, "-m", "scripts.evaluate_identifier_validation",
+         "--fixture", str(fixture), "--output", str(output), "--require-target"],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == expected_exit, result.stderr
+    report = json.loads(output.read_text())
+    assert json.loads(result.stdout) == report
+    assert report["aggregate"]["meets_90_percent_precision_and_recall"] == (expected_exit == 0)
+    assert not report["hard_safety_violations"]
