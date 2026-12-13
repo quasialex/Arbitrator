@@ -50,3 +50,7 @@ The supplementary fixture **does not meet** the 90% precision and recall researc
 Both controlled ranking/routing/governance tests passed with reversed import order: equal severity and CVSS placed the matched CVE/no-CVE records in the same ranking tier, both received the same rule-based team assignment, both unauthorized approvals were denied per run and the authorized approvals preserved actor, rationale, review date and open technical status. The missing-CVSS/explicit-zero test also passed. This is bounded evidence of identifier-independent behavior under the specified conditions, not a population-wide fairness claim or evaluation of a business-risk prediction algorithm.
 
 **Decision:** retain the v0.20.0 application and the new diagnostic results as-is. Verified service topology is future work (issue #17). Additional distinguishing technical evidence or explicit analyst review is needed for ambiguous title matches; simply removing title-based candidates may reduce recall. No new release or changed acceptance thresholds are required to report the research result honestly. A change to matching behavior would require separately justified requirements and evaluation.
+
+## Follow-up experiment
+
+The December 12 validation above is a historical record of the v0.20.0 behavior. The subsequent [service-mapping validation experiment](SERVICE_MAPPING_VALIDATION.md) preserves this raw challenge and evaluates an enriched counterpart and a separate stress matrix. It does not replace the results reported here.
