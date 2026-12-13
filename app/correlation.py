@@ -12,7 +12,7 @@ from app.models import Finding
 from app.importers import normalize_cves
 from app.asset_identity import confirmed_asset_ids
 from app.correlation_context import (latest_contexts, context_conflict,
-    same_component_scope, shared_structured_issue)
+    same_component_scope, shared_structured_issue, shared_service_mapping)
 
 
 @dataclass(frozen=True)
@@ -84,10 +84,17 @@ def find_candidates(session:Session,finding_id:int,limit:int=10)->list[Candidate
         right_location = _location_parts(other.location)
         peer_cves = _cves(peer.cve)
         shared=cves & peer_cves
-        # Explicitly contradictory CVEs, ports and transports are never rescued.
+        # Never rescue contradictory CVEs or transport. Different ports are
+        # distinct unless explicit same-asset service-mapping evidence satisfies
+        # every narrow condition below; even then the result is advisory.
         if cves and peer_cves and not shared:
             continue
-        if any(a and b and a != b for a, b in zip(left_location[:2], right_location[:2])):
+        mapped_service = (
+            reference.asset_id == other.asset_id
+            and len(cves) == len(peer_cves) == 1 and bool(shared)
+            and shared_service_mapping(left_context, right_context, left_location, right_location)
+        )
+        if any(a and b and a != b for a, b in zip(left_location[:2], right_location[:2])) and not mapped_service:
             continue
         same_service = bool(all(left_location[:2]) and left_location[:2] == right_location[:2])
         path_conflict = bool(left_location[2] and right_location[2]
@@ -103,7 +110,9 @@ def find_candidates(session:Session,finding_id:int,limit:int=10)->list[Candidate
         structured = (strong_location and shared_structured_issue(left_context, right_context))
         if shared:
             reason='Shared '+', '.join(sorted(shared))
-            if component_exception:
+            if mapped_service:
+                reason += '; organization-supplied service mapping: ' + left_context["service_mapping_ref"]
+            elif component_exception:
                 reason += '; explicit shared component scope across distinct paths'
             elif not strong_location:
                 reason += '; service location incomplete or not identical'

@@ -54,3 +54,24 @@ PlexTrac modern risk_score layouts have not been tested with genuine vendor PTRA
 The numeric score is validated in [0.0, 10.0] with at most one decimal of precision. Versions 2.0, 3.0, 3.1, 3.x (minor unknown) and 4.0 are retained; missing version is Unspecified, not automatically 3.1. All supplied base ratings and available raw fields remain in observation provenance; the newest identified standard is selected as the displayed primary rating. Conflicting scores for an identical version are rejected. Vector text is retained and explicit version conflicts rejected, but no CVSS vector calculator or complete vector grammar/score consistency verification is provided. CVSS-derived severity uses the FIRST v3/v4 boundaries; no derived category is asserted for v2 or unspecified versions. Reported severity remains authoritative for the register and governance workflow; discrepancy is visible for analyst review. Missing Nuclei severity is derived only if a supported v3/v4 score is known, otherwise Unknown.
 
 References: [FIRST CVSS v3.1](https://www.first.org/cvss/v3.1/specification-document), [Tenable plugin attributes](https://developer.tenable.com/docs/tenable-plugin-attributes), [Tenable export chunk example](https://developer.tenable.com/reference/exports-vulns-download-chunk), [PlexTrac finding object](https://docs.plextrac.com/plextrac-documentation/api-documentation/object-structures/finding-object), [Nuclei syntax reference](https://github.com/projectdiscovery/nuclei/blob/dev/SYNTAX-REFERENCE.md).
+
+
+### Explicit service mapping evidence (proposed post-v0.20.0 increment)
+
+The normalized generic/Nessus CSV context supports two additional optional fields:
+
+| Field | Meaning |
+|---|---|
+| `service_mapping_ref` | Case-sensitive reference to an actual organization-maintained listener mapping (for example a configuration revision or change record); maximum 160 characters |
+| `service_port_pair` | Two distinct decimal ports, comma-separated (1–65535), quoted in CSV; normalized to ascending order |
+
+Both observations must cite the same reference and exact observed pair of ports, on the **same recorded asset**, with the same explicit TCP or UDP transport, the same single CVE, the same structured component/object/weakness/scope evidence and identical paths (a missing path is allowed only for component scope). The reference is an externally supplied claim, not automatically verified by Arbitrator. The organization must validate it against actual deployment configuration. Invalid, missing, conflicting or stale evidence cannot authorize the cross-port exception. A matching mapping only yields a Review suggestion; it cannot change finding fingerprints, original ports, asset identity, ownership, or governance state. Never represent a load balancer and its backend pool as aliases. There is no cross-asset topology inference or automatic discovery.
+
+Example normalized CSV (fictional configuration, not a native scanner export):
+
+```csv
+asset,title,severity,plugin_id,cve,port,protocol,path,cvss_score,cvss_version,component_instance,affected_object,weakness_id,correlation_scope,service_mapping_ref,service_port_pair
+app.example.test,Account authorization flaw,High,example-a,CVE-2026-91001,443,tcp,/records,8.1,3.1,app-a,GET records:id,CWE-639,endpoint,config:app-a-listeners-v1,"443,8443"
+```
+
+A separate source's observation on port 8443 would need equivalent explicit evidence. The two findings remain independent. See [the experiment protocol](SERVICE_MAPPING_VALIDATION.md).

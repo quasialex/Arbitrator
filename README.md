@@ -4,7 +4,7 @@
 
 Arbitrator is a Python/FastAPI application for consolidating security assessment results, assigning remediation responsibility and recording risk-governance decisions. It supports multi-source evidence, traceable finding histories, role-based access controls and governance work items.
 
-> **Status:** v0.20.0 — capstone release baseline. Suitable for local demonstration and authorized test data; not independently security-audited or production-hardened. Tenable and ServiceNow connectors have automated mocked tests but still require live-environment validation.
+> **Status:** v0.20.1 — capstone maintenance revision. The versioned image and tag become available after the release workflow succeeds. Suitable for local demonstration and authorized test data; not independently security-audited or production-hardened. Tenable and ServiceNow connectors have automated mocked tests but still require live-environment validation.
 
 ## Features
 
@@ -28,10 +28,10 @@ Install Podman or Docker on your host. No source checkout, Python installation, 
 ### 1. Download the released image
 
 ```bash
-podman pull ghcr.io/quasialex/arbitrator:0.20.0
+podman pull ghcr.io/quasialex/arbitrator:0.20.1
 ```
 
-See the [published release](https://github.com/quasialex/Arbitrator/releases/tag/v0.20.0) for its immutable image digest and validation evidence. Docker users can replace `podman` with `docker` throughout these direct-run commands.
+See the [published release](https://github.com/quasialex/Arbitrator/releases/tag/v0.20.1) for its immutable image digest and validation evidence. Docker users can replace `podman` with `docker` throughout these direct-run commands.
 
 ### 2. Create a data volume and the first administrator
 
@@ -41,7 +41,7 @@ Run once for a **new installation**:
 podman volume create arbitrator-data
 podman run --rm -it \
   -v arbitrator-data:/data \
-  ghcr.io/quasialex/arbitrator:0.20.0 \
+  ghcr.io/quasialex/arbitrator:0.20.1 \
   python -m scripts.create_admin
 ```
 
@@ -55,10 +55,10 @@ podman run -d --name arbitrator \
   --cap-drop ALL --security-opt no-new-privileges \
   -p 127.0.0.1:8001:8001 \
   -v arbitrator-data:/data \
-  ghcr.io/quasialex/arbitrator:0.20.0
+  ghcr.io/quasialex/arbitrator:0.20.1
 ```
 
-Open <http://127.0.0.1:8001/> once startup completes and sign in with the administrator you created. Check startup with `podman logs arbitrator` and `curl -fsS http://127.0.0.1:8001/health` (retry after startup if necessary). The health endpoint reports version 0.20.0.
+Open <http://127.0.0.1:8001/> once startup completes and sign in with the administrator you created. Check startup with `podman logs arbitrator` and `curl -fsS http://127.0.0.1:8001/health` (retry after startup if necessary). The health endpoint reports version 0.20.1.
 
 If another service uses port 8001, change the host side of the port mapping, for example `127.0.0.1:8003:8001`, and use port 8003 in the browser and health check. For a second independent installation, choose a different container name **and** named volume consistently in all commands. Never run two instances against the same SQLite volume.
 
@@ -78,8 +78,8 @@ Compose requires a compatible external provider (e.g. `sudo apt install podman-c
 ```bash
 mkdir -p arbitrator-deployment
 cd arbitrator-deployment
-curl -fL https://raw.githubusercontent.com/quasialex/Arbitrator/v0.20.0/compose.yaml -o compose.yaml
-export ARBITRATOR_IMAGE=ghcr.io/quasialex/arbitrator:0.20.0
+curl -fL https://raw.githubusercontent.com/quasialex/Arbitrator/v0.20.1/compose.yaml -o compose.yaml
+export ARBITRATOR_IMAGE=ghcr.io/quasialex/arbitrator:0.20.1
 podman compose pull
 podman compose run --rm arbitrator python -m scripts.create_admin
 podman compose up -d
@@ -92,10 +92,10 @@ Run the administrator command only for a new volume. Use `podman compose down` t
 A source build requires a checkout containing `Containerfile` and `compose.yaml`:
 
 ```bash
-git clone --branch v0.20.0 https://github.com/quasialex/Arbitrator.git
+git clone --branch v0.20.1 https://github.com/quasialex/Arbitrator.git
 cd Arbitrator
-podman build --format docker -f Containerfile -t localhost/arbitrator:0.20.0 .
-export ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0
+podman build --format docker -f Containerfile -t localhost/arbitrator:0.20.1 .
+export ARBITRATOR_IMAGE=localhost/arbitrator:0.20.1
 podman compose run --rm arbitrator python -m scripts.create_admin
 podman compose up -d
 ```
@@ -104,7 +104,7 @@ Use a new volume for initialization; reuse existing accounts otherwise. Docker u
 
 ### Native Python installation
 
-Requires Python 3.11+ and a source checkout. If you have not cloned the repository, run `git clone --branch v0.20.0 https://github.com/quasialex/Arbitrator.git` and `cd Arbitrator` first.
+Requires Python 3.11+ and a source checkout. If you have not cloned the repository, run `git clone --branch v0.20.1 https://github.com/quasialex/Arbitrator.git` and `cd Arbitrator` first.
 
 ```bash
 python3 -m venv .venv
@@ -136,7 +136,11 @@ To reset **only this disposable database**, stop the server and remove `local_da
 
 ## Verify
 
-The release acceptance tests ([CI evidence](https://github.com/quasialex/Arbitrator/actions/runs/47558716437)) passed 443 tests on each of Python 3.11 and 3.12, with 93.32% application line coverage. The complete coverage script enforces the project minimum of 90%. See [validation](docs/VALIDATION.md#release-coverage-acceptance-criterion) for measurement scope and limitations.
+The original v0.20.0 release acceptance tests ([CI evidence](https://github.com/quasialex/Arbitrator/actions/runs/47558716437)) passed 443 tests on each of Python 3.11 and 3.12, with 93.32% application line coverage. The complete coverage script enforces the project minimum of 90%. See [validation](docs/VALIDATION.md#release-coverage-acceptance-criterion) for measurement scope and limitations.
+
+For the post-release source increment, [PR #38 verification](https://github.com/quasialex/Arbitrator/actions/runs/49108224688) passed 521 tests per Python version at 93.36% line coverage. The [service-mapping evaluation](docs/SERVICE_MAPPING_VALIDATION.md) measured 92% precision and 95.83% recall on a separate synthetic stress matrix, with remaining subgroup limitations. These are source-branch results, not measurements of the published v0.20.0 image.
+
+The completed [PR #38 verification](https://github.com/quasialex/Arbitrator/actions/runs/49114243455) subsequently passed 527 regression tests per Python version, 93.38% application line coverage and the consolidated automated acceptance gate. Ingestion fidelity was 300/300 exact synthetic records, stress correlation precision/recall were 92.00%/95.83%, and the 1,000-instance local benchmark met both five-second targets. See [acceptance verification](docs/ACCEPTANCE.md), [ingestion evaluation](docs/INGESTION_ACCURACY.md) and [correlation evidence](docs/SERVICE_MAPPING_VALIDATION.md). These are pre-publication measurements; the release workflow validates the tagged artifact separately.
 
 ```bash
 python -m pytest -q
@@ -163,7 +167,7 @@ Never commit credentials, access tokens or production scan data. A saved connect
 - [Importer formats](docs/IMPORT_FORMATS.md)
 - [Data management, backup and restore](docs/DATA_MANAGEMENT.md)
 - [Container deployment and release procedure](docs/DEPLOYMENT.md)
-- [v0.20.0 release notes](docs/releases/v0.20.0.md)
+- [v0.20.1 release notes](docs/releases/v0.20.1.md)
 - [Validation approach](docs/VALIDATION.md)
 
 ## Contributing

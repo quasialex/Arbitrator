@@ -1,6 +1,6 @@
 [project]
 name = "arbitrator-capstone"
-version = "0.20.0"
+version = "0.20.1"
 description = "MSIT capstone: vulnerability management and risk governance"
 requires-python = ">=3.11"
 dependencies = [

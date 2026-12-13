@@ -15,13 +15,14 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.asset_identity import review_identity
 from app.correlation import find_candidates
-from app.correlation_context import FIELDS as CONTEXT_FIELDS
 from app.models import Asset, Base, Finding, UserAccount
 from app.services import create_assessment, import_findings
 
 DEFAULT_FIXTURE = Path(__file__).resolve().parents[1] / "sample_data/correlation_challenge.json"
 SOURCES = ("generic_csv", "nessus_csv")
 FIELDS = ("id", "source", "asset", "title", "cve", "port", "protocol", "path", "issue")
+# Version 2 is a frozen fixture schema, independent of subsequent import extensions.
+CONTEXT_FIELDS = ("component_instance", "affected_object", "weakness_id", "correlation_scope")
 
 
 def _csv(rows, *, include_context=False):

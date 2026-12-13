@@ -98,7 +98,7 @@ def smoke(image):
                      stdin='smoke-admin\nSmoke Administrator\nsmoke@example.test\n' + password + '\n' + password + '\n')
         verify('Administrator created: smoke-admin' in result.stdout, 'Interactive administrator bootstrap works')
         base, health = start()
-        verify(health.get('status') == 'ok' and health.get('version') == '0.20.0',
+        verify(health.get('status') == 'ok' and health.get('version') == '0.20.1',
                'Health endpoint reports release version')
         verify(cli('exec', name, 'python', '-c', 'import os; print(os.geteuid())').stdout.strip() == '10001',
                'Application runs as unprivileged UID 10001')
