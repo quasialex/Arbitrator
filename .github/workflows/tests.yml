@@ -51,6 +51,9 @@ jobs:
           exit "$result"
       - name: Verify scored baseline and retest import
         run: python -m scripts.evaluate_core --runs 3 --output docs/evidence/core_ci.json
+      - name: Evaluate 300-record ingestion fidelity
+        if: ${{ !cancelled() }}
+        run: python -m scripts.evaluate_ingestion_accuracy --output docs/evidence/ingestion_accuracy_ci.json --require-target
       - name: Verify SQLite restore
         run: python -m scripts.verify_sqlite_backup --output docs/evidence/backup_ci.json
       - name: Audit resolved Python dependencies
@@ -85,6 +88,7 @@ jobs:
             docs/evidence/identifier_stress_ablation_ci.json
             docs/evidence/identifier_stress_ci.json
             docs/evidence/core_ci.json
+            docs/evidence/ingestion_accuracy_ci.json
             docs/evidence/backup_ci.json
             docs/evidence/dependencies_ci.txt
             docs/evidence/dependency_audit_ci.json
