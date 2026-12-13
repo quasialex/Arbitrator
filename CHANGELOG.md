@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — evidence-assisted correlation increment
+
+- Add optional organization-normalized service-mapping reference and exact port-pair context to generic/Nessus CSV imports. A narrow same-asset cross-port Review exception requires a shared single CVE, matching structured issue evidence and identical transport/path context; no automatic merging or topology inference.
+- Preserve the original identifier-aware challenge and add a same-label enriched counterpart and separate balanced stress matrix, including mapping ablation and strict acceptance gates. [Measured results](docs/SERVICE_MAPPING_VALIDATION.md): 100% precision/recall on 18 enriched pairs and 92% precision / 95.83% recall on 48 stress pairs; subgroup limitations remain.
+- Historical fixture schema compatibility and CLI help formatting corrected; 521 tests passed per Python version with 93.36% application line coverage in [PR #38 CI](https://github.com/quasialex/Arbitrator/actions/runs/49108224688). The v0.20.0 tag and published artifact remain unchanged.
+
 ## v0.20.0 — Capstone release baseline
 
 Feature freeze: release packaging, documentation and defect correction only.
