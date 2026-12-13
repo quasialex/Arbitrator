@@ -56,6 +56,11 @@ jobs:
         run: python -m scripts.evaluate_ingestion_accuracy --output docs/evidence/ingestion_accuracy_ci.json --require-target
       - name: Verify SQLite restore
         run: python -m scripts.verify_sqlite_backup --output docs/evidence/backup_ci.json
+      - name: Measure 1000-instance acceptance workload
+        run: python -m scripts.benchmark_correlation --records 1000 --runs 3 --output docs/evidence/acceptance_performance_ci.json
+      - name: Consolidate requirements acceptance evidence
+        if: ${{ !cancelled() }}
+        run: python -m scripts.verify_acceptance --evidence-dir docs/evidence --junit pytest-results.xml --coverage coverage.xml --output docs/evidence/acceptance_matrix_ci.json --require-target
       - name: Audit resolved Python dependencies
         run: |
           mkdir -p docs/evidence
@@ -90,6 +95,8 @@ jobs:
             docs/evidence/core_ci.json
             docs/evidence/ingestion_accuracy_ci.json
             docs/evidence/backup_ci.json
+            docs/evidence/acceptance_performance_ci.json
+            docs/evidence/acceptance_matrix_ci.json
             docs/evidence/dependencies_ci.txt
             docs/evidence/dependency_audit_ci.json
 
