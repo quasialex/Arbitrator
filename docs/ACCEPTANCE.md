@@ -29,3 +29,25 @@ The script executes the regression suite, 300-record ingestion fidelity evaluati
 The automated gate is not a declaration of independent security or field validation. The synthetic ingestion corpus and stress fixtures are developer-authored. The earlier conditional correlation results, remaining subgroup failures and the original raw challenge remain visible. Manual usability assessment, genuine operational exports, live provider integrations and independent security review are explicit future work. No additional application features are required by this consolidation.
 
 The console prints each requirement's threshold, measured result, scope and status. JSON retains the detailed test names and individual outcomes. A missing coverage measurement is explicitly marked NOT MEASURED; use the documented --with-coverage command for a complete local run.
+
+## Maintainer-reported local acceptance run — 13 December 2026
+
+Source commit `52a4094a2ee4272b2b402904c4064f411f20a927`, native Linux/Python 3.14 virtual environment. The full automated acceptance verifier returned PASS on all 13 rows, including 527/527 regression tests (41.56 s for the initial full suite) and 93.38% application line coverage (3,416/3,658 statements; 242 missed).
+
+| Requirement | Measured result | Status |
+|---|---|---|
+| FR-01 | 300/300 exact records, 100/100 per format; 16/16 integrity checks | Pass on synthetic corpus |
+| FR-02 | 3/3 named checks | Pass |
+| FR-03 | Enriched 100% precision/recall; stress 92.00% precision, 95.83% recall | Conditional aggregate pass; raw and subgroup failures retained |
+| FR-04 | 5/5 named checks | Pass |
+| FR-05 | 4/4 named checks | Pass |
+| FR-06 | 5/5 named checks | Pass |
+| NFR-01 | 1,000 instances; median import 1,082.30 ms; median candidate evaluation 411.20 ms (three runs) | Both below proposed 5,000 ms local targets |
+| NFR-02 | 3/3 automated workflow checks | Automated proxy pass; human usability not assessed |
+| NFR-03 | Backup restored; zero foreign-key violations; idempotency checks passed | Pass on synthetic data |
+| NFR-04 | 1/1 1,000-instance pagination test | Pass |
+| NFR-05 | 9/9 named security checks | Developer-led automated pass, not independent review |
+| QA-COVERAGE | 93.38% | Pass |
+| QA-REGRESSION | 527/527 | Pass |
+
+The local coverage run emitted one Python ResourceWarning for an unclosed SQLite connection, reported during a governance test. Inspection identified an existing backup regression test using the SQLite connection transaction context manager without explicit closure. That test now uses contextlib.closing in addition to transaction management. The allocation source of the reported warning has not yet been confirmed by a traced rerun. No production code change or warning suppression is involved. Exact hardware and Python patch version should be retained with the maintainer's local report if making hardware-specific timing claims. These are source-checkout results, not published-image verification.

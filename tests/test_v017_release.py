@@ -1,5 +1,6 @@
 """v0.17 release controls: bounded benchmark, restore evidence and compact UI."""
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from scripts.benchmark_correlation import generate_fixtures, evaluate
 from scripts.verify_sqlite_backup import verify
@@ -33,7 +34,7 @@ def test_sqlite_backup_restores_tables_without_touching_source(tmp_path):
     engine = create_engine('sqlite:///' + str(path))
     Base.metadata.create_all(engine)
     engine.dispose()
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("INSERT INTO engagements (name,client,scope,created_at) VALUES ('Sample','Test','',CURRENT_TIMESTAMP)")
     before = path.read_bytes()
     result = verify(path)
