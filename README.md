@@ -21,21 +21,90 @@ Arbitrator is a Python/FastAPI application for consolidating security assessment
 
 See [Changelog](CHANGELOG.md) for the functional baseline and validation limitations.
 
-## Quick start
+## Quick start — published container (recommended)
 
-For the packaged deployment, see [Container deployment](docs/DEPLOYMENT.md). Rootless Podman 5.7.0 and podman-compose 1.5.0 were exercised locally. On Debian/Ubuntu, install the Compose provider if missing (`sudo apt install podman-compose`). From a clean source checkout:
+Install Podman or Docker on your host. No source checkout, Python installation, Compose provider or local image build is required for this method.
+
+### 1. Download the released image
 
 ```bash
-podman build --format docker -f Containerfile -t localhost/arbitrator:0.20.0 .
-ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0 podman compose run --rm arbitrator python -m scripts.create_admin
-ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0 podman compose up -d
+podman pull ghcr.io/quasialex/arbitrator:0.20.0
 ```
 
-Open <http://127.0.0.1:8001/>. Podman Compose requires a compatible external Compose provider. Docker users can substitute `docker` for `podman` and omit `--format docker` from the build command. Use `ARBITRATOR_PORT=8002` if the native application already occupies port 8001. The named data volume preserves the SQLite database. Create the initial administrator only once. The stable versioned registry image is published by the tag-triggered release workflow after validation; until then, build locally.
+See the [published release](https://github.com/quasialex/Arbitrator/releases/tag/v0.20.0) for its immutable image digest and validation evidence. Docker users can replace `podman` with `docker` throughout these direct-run commands.
+
+### 2. Create a data volume and the first administrator
+
+Run once for a **new installation**:
+
+```bash
+podman volume create arbitrator-data
+podman run --rm -it \
+  -v arbitrator-data:/data \
+  ghcr.io/quasialex/arbitrator:0.20.0 \
+  python -m scripts.create_admin
+```
+
+Follow the username, display name, email and password prompts. There are no default credentials. Skip administrator initialization when reusing an existing populated volume.
+
+### 3. Start the application
+
+```bash
+podman run -d --name arbitrator \
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+  --cap-drop ALL --security-opt no-new-privileges \
+  -p 127.0.0.1:8001:8001 \
+  -v arbitrator-data:/data \
+  ghcr.io/quasialex/arbitrator:0.20.0
+```
+
+Open <http://127.0.0.1:8001/> once startup completes and sign in with the administrator you created. Check startup with `podman logs arbitrator` and `curl -fsS http://127.0.0.1:8001/health` (retry after startup if necessary). The health endpoint reports version 0.20.0.
+
+If another service uses port 8001, change the host side of the port mapping, for example `127.0.0.1:8003:8001`, and use port 8003 in the browser and health check. For a second independent installation, choose a different container name **and** named volume consistently in all commands. Never run two instances against the same SQLite volume.
+
+### 4. Stop, restart or remove the container
+
+```bash
+podman stop arbitrator
+podman start arbitrator
+```
+
+To remove the container while retaining its database, stop it and run `podman rm arbitrator`. Recreate it using step 3 with the same volume; do not create another administrator. Do not delete the data volume unless you intentionally want to erase the database.
+
+### Alternative: Compose with the published image
+
+Compose requires a compatible external provider (e.g. `sudo apt install podman-compose` on Debian/Ubuntu). Download the configuration into a dedicated new directory, **not** an existing deployment directory:
+
+```bash
+mkdir -p arbitrator-deployment
+cd arbitrator-deployment
+curl -fL https://raw.githubusercontent.com/quasialex/Arbitrator/v0.20.0/compose.yaml -o compose.yaml
+export ARBITRATOR_IMAGE=ghcr.io/quasialex/arbitrator:0.20.0
+podman compose pull
+podman compose run --rm arbitrator python -m scripts.create_admin
+podman compose up -d
+```
+
+Run the administrator command only for a new volume. Use `podman compose down` to stop/remove the service while retaining the volume; never use `down -v` unless intentionally erasing the workspace. Set `ARBITRATOR_PORT` before startup if the default port is occupied. Docker users can use the Docker Compose plugin instead. Compose and direct-run examples are alternative deployments, not steps to run together.
+
+### Alternative: build from source (development)
+
+A source build requires a checkout containing `Containerfile` and `compose.yaml`:
+
+```bash
+git clone --branch v0.20.0 https://github.com/quasialex/Arbitrator.git
+cd Arbitrator
+podman build --format docker -f Containerfile -t localhost/arbitrator:0.20.0 .
+export ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0
+podman compose run --rm arbitrator python -m scripts.create_admin
+podman compose up -d
+```
+
+Use a new volume for initialization; reuse existing accounts otherwise. Docker users omit `--format docker` from the build command. See the [deployment guide](docs/DEPLOYMENT.md) for configuration, troubleshooting, backup and recovery.
 
 ### Native Python installation
 
-Requires Python 3.11+.
+Requires Python 3.11+ and a source checkout. If you have not cloned the repository, run `git clone --branch v0.20.0 https://github.com/quasialex/Arbitrator.git` and `cd Arbitrator` first.
 
 ```bash
 python3 -m venv .venv

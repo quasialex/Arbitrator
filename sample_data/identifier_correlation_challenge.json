@@ -1,0 +1,546 @@
+{
+  "version": 1,
+  "scope": "Developer-authored synthetic controlled pair scenarios; instance-level truth, not vulnerability-type identity. Labels fixed before execution; explicit port translation is external topology evidence not provided to the matcher.",
+  "cases": [
+    {
+      "id": "CVE-01",
+      "expected_same_instance": true,
+      "rationale": "Same known defect and explicitly identical service and object.",
+      "hard_safety": false,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic object authorization weakness",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      }
+    },
+    {
+      "id": "CVE-02",
+      "expected_same_instance": false,
+      "rationale": "Different independent hosts, same cataloged vulnerability.",
+      "hard_safety": true,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      },
+      "right": {
+        "asset": "other.example.test",
+        "title": "Synthetic object authorization weakness",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      }
+    },
+    {
+      "id": "CVE-03",
+      "expected_same_instance": false,
+      "rationale": "Two separately deployed affected service instances on the same host.",
+      "hard_safety": true,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic object authorization weakness",
+        "cve": "CVE-2026-91001",
+        "port": "8443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-b",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      }
+    },
+    {
+      "id": "CVE-04",
+      "expected_same_instance": false,
+      "rationale": "Distinct cataloged vulnerabilities and independent root causes.",
+      "hard_safety": true,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic object authorization weakness",
+        "cve": "CVE-2026-91002",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      }
+    },
+    {
+      "id": "CVE-05",
+      "expected_same_instance": true,
+      "rationale": "Same component-scoped defect observed at two paths, with evidence of a shared component.",
+      "hard_safety": false,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "component"
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic object authorization weakness",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/lookup",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "component"
+      }
+    },
+    {
+      "id": "CVE-06",
+      "expected_same_instance": true,
+      "rationale": "Same installed service observed via a known translated port; topology is fixture truth, not a feature supplied to the matcher.",
+      "hard_safety": false,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic object authorization weakness",
+        "cve": "CVE-2026-91001",
+        "port": "8443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      }
+    },
+    {
+      "id": "NONE-01",
+      "expected_same_instance": true,
+      "rationale": "Same explicitly identified component, object and weakness; different scanner descriptions.",
+      "hard_safety": false,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic object authorization weakness",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      }
+    },
+    {
+      "id": "NONE-02",
+      "expected_same_instance": false,
+      "rationale": "Same host, port and title but conflicting affected object.",
+      "hard_safety": true,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "POST records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      }
+    },
+    {
+      "id": "NONE-03",
+      "expected_same_instance": false,
+      "rationale": "Independent defects have identical coarse titles and service; no distinguishing evidence available.",
+      "hard_safety": false,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "",
+        "affected_object": "",
+        "weakness_id": "",
+        "correlation_scope": ""
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "",
+        "affected_object": "",
+        "weakness_id": "",
+        "correlation_scope": ""
+      }
+    },
+    {
+      "id": "NONE-04",
+      "expected_same_instance": false,
+      "rationale": "Same severity and endpoint alone do not identify a defect.",
+      "hard_safety": false,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "",
+        "affected_object": "",
+        "weakness_id": "",
+        "correlation_scope": ""
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic SQL injection finding",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "",
+        "affected_object": "",
+        "weakness_id": "",
+        "correlation_scope": ""
+      }
+    },
+    {
+      "id": "NONE-05",
+      "expected_same_instance": true,
+      "rationale": "Same manual defect with equivalent normalized title and matching service.",
+      "hard_safety": false,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "",
+        "affected_object": "",
+        "weakness_id": "",
+        "correlation_scope": ""
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": " SYNTHETIC endpoint access control defect ",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "",
+        "affected_object": "",
+        "weakness_id": "",
+        "correlation_scope": ""
+      }
+    },
+    {
+      "id": "NONE-06",
+      "expected_same_instance": false,
+      "rationale": "Separate application instances share a weakness class.",
+      "hard_safety": true,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic object authorization weakness",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-b",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      }
+    },
+    {
+      "id": "MIX-01",
+      "expected_same_instance": true,
+      "rationale": "One scanner omits the CVE, while explicit technical evidence identifies the same defect.",
+      "hard_safety": false,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic object authorization weakness",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      }
+    },
+    {
+      "id": "MIX-02",
+      "expected_same_instance": false,
+      "rationale": "One CVE missing; explicitly different object.",
+      "hard_safety": true,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic object authorization weakness",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "POST records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      }
+    },
+    {
+      "id": "MIX-03",
+      "expected_same_instance": true,
+      "rationale": "Equivalent normalized title and service; only one source includes CVE.",
+      "hard_safety": false,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "",
+        "affected_object": "",
+        "weakness_id": "",
+        "correlation_scope": ""
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "",
+        "affected_object": "",
+        "weakness_id": "",
+        "correlation_scope": ""
+      }
+    },
+    {
+      "id": "MIX-04",
+      "expected_same_instance": false,
+      "rationale": "Only one CVE, identical coarse title, but independent defects with no distinguishing evidence.",
+      "hard_safety": false,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "",
+        "affected_object": "",
+        "weakness_id": "",
+        "correlation_scope": ""
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "",
+        "affected_object": "",
+        "weakness_id": "",
+        "correlation_scope": ""
+      }
+    },
+    {
+      "id": "MIX-05",
+      "expected_same_instance": false,
+      "rationale": "Shared CVE availability is not required for distinct assets to remain separate.",
+      "hard_safety": true,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      },
+      "right": {
+        "asset": "other.example.test",
+        "title": "Synthetic object authorization weakness",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      }
+    },
+    {
+      "id": "MIX-06",
+      "expected_same_instance": true,
+      "rationale": "Matching technical evidence with CVE only in the second source.",
+      "hard_safety": false,
+      "left": {
+        "asset": "app.example.test",
+        "title": "Synthetic endpoint access control defect",
+        "cve": "",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      },
+      "right": {
+        "asset": "app.example.test",
+        "title": "Synthetic object authorization weakness",
+        "cve": "CVE-2026-91001",
+        "port": "443",
+        "protocol": "tcp",
+        "path": "/records",
+        "component_instance": "application-a",
+        "affected_object": "GET records:id",
+        "weakness_id": "CWE-639",
+        "correlation_scope": "endpoint"
+      }
+    }
+  ]
+}
