@@ -29,3 +29,24 @@ bash scripts/run_coverage.sh
 ```
 
 CI uploads the JSON and JUnit results alongside the existing evaluation artifacts. Record the exact run, commit, measured outcomes, and remaining limitations in the coursework only after execution. These are developer-authored synthetic checks, not independently labeled field data or a formal fairness certification.
+
+## Measured supplementary results — 12 December 2026
+
+[PR #37 verification run 49013010538](https://github.com/quasialex/Arbitrator/actions/runs/49013010538), test commit `1fff8060d8e460688e206d12126ec22d6f8dd8b7`, passed the complete 462-case regression suite on both Python 3.11 and 3.12 (19 additional cases since the tagged release). Application coverage remained 3,395/3,638 statements (93.32%; 243 missed). The container validation and Python dependency audits passed. The two Python jobs independently produced the same identifier-aware evaluation counts. The original v0.20.0 release evidence remains unchanged.
+
+| CVE availability | TP | FP | FN | TN | Precision | Recall | F1 | False-positive rate |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Both | 2 | 0 | 1 | 3 | 100% | 66.67% | 80% | 0% |
+| Neither | 2 | 1 | 0 | 3 | 66.67% | 100% | 80% | 25% |
+| Mixed | 3 | 1 | 0 | 2 | 75% | 100% | 85.71% | 33.33% |
+| Overall | 7 | 2 | 1 | 8 | 77.78% | 87.50% | 82.35% | 20% |
+
+The supplementary fixture **does not meet** the 90% precision and recall research target. Its results are separate from the original 228-pair enriched challenge, which achieved 90% on both metrics conditional on verified asset links. Do not pool the two deliberately different fixtures or interpret their difference as a regression between software versions: production matching code was unchanged.
+
+- `CVE-06`: one false negative where the same installed service is accessed via translated ports. Without verified service topology, the existing conservative port constraint excludes the pair. A shared CVE establishes type-level identity, not service-instance equivalence.
+- `NONE-03` and `MIX-04`: two false-positive Review suggestions from indistinguishable coarse titles and service context, with insufficient technical evidence to distinguish independent root causes. They do not automatically merge records.
+- Zero explicit contradiction (hard-safety) violations were observed. The VIP/four-backend scenario passed the endpoint-preservation, cross-source suggestion, repeated-assessment and duplicate-upload checks.
+
+Both controlled ranking/routing/governance tests passed with reversed import order: equal severity and CVSS placed the matched CVE/no-CVE records in the same ranking tier, both received the same rule-based team assignment, both unauthorized approvals were denied per run and the authorized approvals preserved actor, rationale, review date and open technical status. The missing-CVSS/explicit-zero test also passed. This is bounded evidence of identifier-independent behavior under the specified conditions, not a population-wide fairness claim or evaluation of a business-risk prediction algorithm.
+
+**Decision:** retain the v0.20.0 application and the new diagnostic results as-is. Verified service topology is future work (issue #17). Additional distinguishing technical evidence or explicit analyst review is needed for ambiguous title matches; simply removing title-based candidates may reduce recall. No new release or changed acceptance thresholds are required to report the research result honestly. A change to matching behavior would require separately justified requirements and evaluation.
