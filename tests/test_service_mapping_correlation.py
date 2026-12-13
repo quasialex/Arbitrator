@@ -127,3 +127,23 @@ def test_conflicting_mapping_claims_in_latest_batch_fail_closed(db_session):
     import_findings(db_session, csv_payload([right]), "b.csv", "nessus_csv")
     findings = db_session.scalars(select(Finding)).all()
     assert all(not find_candidates(db_session, f.id) for f in findings)
+
+
+def test_asset_identity_link_does_not_authorize_cross_asset_port_exception(db_session):
+    from app.asset_identity import review_identity
+    from app.auth import create_user, seed_roles
+    seed_roles(db_session)
+    reviewer = create_user(db_session, "mapping-reviewer", "Mapping Reviewer",
+                           "reviewer@example.test", "synthetic-review-password-123", [],
+                           superuser=True)
+    def row(side):
+        return dict(TRANSLATED[side], plugin_id=side, severity="High",
+                    cvss_score=8.1, cvss_version="3.1", evidence="Fictional evidence")
+    left, right = row("left"), row("right")
+    right["asset"] = "different-address.example.test"
+    import_findings(db_session, csv_payload([left]), "a.csv", "generic_csv")
+    import_findings(db_session, csv_payload([right]), "b.csv", "nessus_csv")
+    findings = db_session.scalars(select(Finding).order_by(Finding.id)).all()
+    review_identity(db_session, findings[0].asset_id, findings[1].asset_id,
+                    reviewer.id, "confirm", "Synthetic approved asset identity link.")
+    assert all(not find_candidates(db_session, f.id) for f in findings)
