@@ -52,7 +52,7 @@ async def lifespan(_):
     yield
 
 
-app = FastAPI(title="Arbitrator", version="0.20.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Arbitrator", version="0.20.1", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 # Registered before the auth/response middleware: authorization runs before form parsing.
 app.add_middleware(RequestBodyLimit)

@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased — evidence-assisted correlation increment
+## v0.20.1 — Capstone maintenance revision
 
 - Add optional organization-normalized service-mapping reference and exact port-pair context to generic/Nessus CSV imports. A narrow same-asset cross-port Review exception requires a shared single CVE, matching structured issue evidence and identical transport/path context; no automatic merging or topology inference.
 - Preserve the original identifier-aware challenge and add a same-label enriched counterpart and separate balanced stress matrix, including mapping ablation and strict acceptance gates. [Measured results](docs/SERVICE_MAPPING_VALIDATION.md): 100% precision/recall on 18 enriched pairs and 92% precision / 95.83% recall on 48 stress pairs; subgroup limitations remain.
 - Historical fixture schema compatibility and CLI help formatting corrected; 521 tests passed per Python version with 93.36% application line coverage in [PR #38 CI](https://github.com/quasialex/Arbitrator/actions/runs/49108224688). The v0.20.0 tag and published artifact remain unchanged.
+- Quantitative ingestion fidelity: 300/300 correct baseline records across generic CSV, Nessus CSV and Nuclei JSONL, 16/16 integrity checks and 600 retained observations after retest. Added the consolidated FR/NFR acceptance verifier and 1,000-finding pagination test.
+- Final PR #38 [verification](https://github.com/quasialex/Arbitrator/actions/runs/49114243455) passed 527 tests on both Python versions, 93.38% line coverage, all automated acceptance gates and all 15 container smoke checks. The final local Python 3.14 run passed all 13 acceptance gates with no reported resource warnings; median import and matching times were 1,237.67 ms and 450.30 ms respectively.
+- SQLite backup regression connection cleanup; no database schema change or dependency constraint change relative to the verified PR #38 baseline. Version metadata, deployment examples and release documentation updated for 0.20.1. Publication and tagged-image verification remain separate release gates.
 
 ## v0.20.0 — Capstone release baseline
 

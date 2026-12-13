@@ -51,3 +51,12 @@ Source commit `52a4094a2ee4272b2b402904c4064f411f20a927`, native Linux/Python 3.
 | QA-REGRESSION | 527/527 | Pass |
 
 The local coverage run emitted one Python ResourceWarning for an unclosed SQLite connection, reported during a governance test. Inspection identified an existing backup regression test using the SQLite connection transaction context manager without explicit closure. That test now uses contextlib.closing in addition to transaction management. The allocation source of the reported warning has not yet been confirmed by a traced rerun. No production code change or warning suppression is involved. Exact hardware and Python patch version should be retained with the maintainer's local report if making hardware-specific timing claims. These are source-checkout results, not published-image verification.
+
+
+## Final warning-free source verification — 13 December 2026
+
+At commit `db0f92a5749e2801aeb7900a140fa595821cb67d`, the maintainer's focused traced retest passed 27 tests without warnings. The subsequent complete local run passed 527/527 regression tests (41.37 s), all 13 automated acceptance gates and 93.38% application line coverage (3,416/3,658), with no reported warnings. All ingestion and correlation counts reproduced the prior run. The three-run median for the 1,000-instance benchmark was 1,237.67 ms import and 450.30 ms matching, both below the proposed 5,000 ms thresholds.
+
+[PR #38 CI run 49114243455](https://github.com/quasialex/Arbitrator/actions/runs/49114243455) also passed. Python 3.11: 527 tests in 81.62 s, median import 2,378.88 ms, matching 883.66 ms. Python 3.12: 527 tests in 66.87 s, median import 1,686.17 ms, matching 663.18 ms. Both measured the same application coverage, passed the consolidated acceptance gate and reported no known Python dependency vulnerabilities at execution time. All 15 container smoke checks passed against the pinned runtime dependencies. CI timing is informative; the local measurements are the relevant evidence for the proposed local performance thresholds.
+
+PR #38 was merged into development at `e8906a84b4cc3ee948e470fb78a6c89100c73949`. The subsequent v0.20.1 packaging candidate changes version metadata and documentation, not the verified matching, ingestion, authorization or governance logic. Repeat local acceptance, CI and packaged-image smoke testing before publication. Retain the conditional synthetic scope and independent-validation limitations in all final coursework.

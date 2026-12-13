@@ -1,6 +1,6 @@
 # Deployment and release management
 
-Arbitrator v0.20.0 is packaged as a single OCI image. The recommended capstone deployment is rootless Podman or Docker on a local workstation, with a named SQLite data volume. A separate database service, Kubernetes and a public endpoint are unnecessary. This is a controlled research demonstration, not production certification.
+Arbitrator v0.20.1 is packaged as a single OCI image. The recommended capstone deployment is rootless Podman or Docker on a local workstation, with a named SQLite data volume. A separate database service, Kubernetes and a public endpoint are unnecessary. This is a controlled research demonstration, not production certification.
 
 ## Prerequisites
 
@@ -13,7 +13,7 @@ The image runs as UID/GID 10001, uses one Uvicorn worker, and binds port 8001 in
 
 ## Install the published image (no repository required)
 
-The v0.20.0 image is published at `ghcr.io/quasialex/arbitrator:0.20.0`. Follow the [README quick start](../README.md#quick-start--published-container-recommended) to pull the image, initialize a new volume and start the application directly with Podman or Docker. The direct-run method requires neither Compose nor a source checkout. See the [GitHub release](https://github.com/quasialex/Arbitrator/releases/tag/v0.20.0) for the immutable digest and release evidence.
+After successful publication, the v0.20.1 image is available at `ghcr.io/quasialex/arbitrator:0.20.1`. Follow the [README quick start](../README.md#quick-start--published-container-recommended) to pull the image, initialize a new volume and start the application directly with Podman or Docker. The direct-run method requires neither Compose nor a source checkout. See the [GitHub release](https://github.com/quasialex/Arbitrator/releases/tag/v0.20.1) for the immutable digest and release evidence.
 
 ## Build from a clean source checkout (alternative)
 
@@ -28,12 +28,12 @@ podman-compose --version
 The local validation used Podman 5.7.0 with podman-compose 1.5.0. Build in Docker-compatible format to preserve the Containerfile HEALTHCHECK metadata (Podman's OCI image format ignores it):
 
 ```bash
-git clone --branch v0.20.0 https://github.com/quasialex/Arbitrator.git
+git clone --branch v0.20.1 https://github.com/quasialex/Arbitrator.git
 cd Arbitrator
-podman build --format docker -f Containerfile -t localhost/arbitrator:0.20.0 .
+podman build --format docker -f Containerfile -t localhost/arbitrator:0.20.1 .
 ```
 
-The Docker equivalent is `docker build -f Containerfile -t localhost/arbitrator:0.20.0 .`. The build copies only application code, scripts, fictional fixtures and package metadata. Ignore files exclude local databases, secrets and Python build caches. Never place real assessment data in the tracked fixture directories. The runtime dependencies are constrained to versions from the verified development baseline; the Python base tag and build tooling are not digest/hash-locked. The published image digest and runtime inventory identify the exact released artifact.
+The Docker equivalent is `docker build -f Containerfile -t localhost/arbitrator:0.20.1 .`. The build copies only application code, scripts, fictional fixtures and package metadata. Ignore files exclude local databases, secrets and Python build caches. Never place real assessment data in the tracked fixture directories. The runtime dependencies are constrained to versions from the verified development baseline; the Python base tag and build tooling are not digest/hash-locked. The published image digest and runtime inventory identify the exact released artifact.
 
 ## Run with Compose
 
@@ -42,8 +42,8 @@ Run Compose from the directory containing `compose.yaml`. If installing the publ
 ```bash
 mkdir -p arbitrator-deployment
 cd arbitrator-deployment
-curl -fL https://raw.githubusercontent.com/quasialex/Arbitrator/v0.20.0/compose.yaml -o compose.yaml
-export ARBITRATOR_IMAGE=ghcr.io/quasialex/arbitrator:0.20.0
+curl -fL https://raw.githubusercontent.com/quasialex/Arbitrator/v0.20.1/compose.yaml -o compose.yaml
+export ARBITRATOR_IMAGE=ghcr.io/quasialex/arbitrator:0.20.1
 podman compose pull
 podman compose run --rm arbitrator python -m scripts.create_admin
 podman compose up -d
@@ -52,14 +52,14 @@ podman compose up -d
 Initialize an administrator only on a fresh volume. Alternatively, for a locally built image, enter the source checkout containing `compose.yaml` and set the image variable in the shell:
 
 ```bash
-export ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0
+export ARBITRATOR_IMAGE=localhost/arbitrator:0.20.1
 podman compose config
 podman compose run --rm arbitrator python -m scripts.create_admin
 podman compose up -d
 podman compose logs -f arbitrator
 ```
 
-To use the published image, leave the image override unset to use `ghcr.io/quasialex/arbitrator:0.20.0`. Set `ARBITRATOR_IMAGE` to the immutable digest reference in the GitHub release for an exact artifact. GitHub Packages may require the maintainer to configure package visibility or readers to authenticate. An image built from source remains an alternative.
+To use the published image, leave the image override unset to use `ghcr.io/quasialex/arbitrator:0.20.1`. Set `ARBITRATOR_IMAGE` to the immutable digest reference in the GitHub release for an exact artifact. GitHub Packages may require the maintainer to configure package visibility or readers to authenticate. An image built from source remains an alternative.
 
 Copy `.env.example` to `.env` only if configuration is needed. It is ignored by Git. Do not initialize a new administrator on a populated database. Access <http://127.0.0.1:8001/>; load the fictional campaign under Import center → Manage sample data.
 
@@ -82,7 +82,7 @@ The named volume persists across ordinary `down` and container replacement. **Ne
 From the same repository directory and Compose project, retain the existing named volume. Stop the service and ensure no application instance is writing to that database. Back up any data you need to preserve using the procedure below, then remove only the service container:
 
 ```bash
-export ARBITRATOR_IMAGE=localhost/arbitrator:0.20.0
+export ARBITRATOR_IMAGE=localhost/arbitrator:0.20.1
 export ARBITRATOR_PORT=8002
 podman compose down
 git fetch origin
@@ -102,15 +102,15 @@ Podman Compose 1.5.0 does not implement the `rm` subcommand; use `down` without 
 Use the published image, or substitute the local image name if you built it from source. For a new installation:
 
 ```bash
-podman pull ghcr.io/quasialex/arbitrator:0.20.0
+podman pull ghcr.io/quasialex/arbitrator:0.20.1
 podman volume create arbitrator-data
-podman run --rm -it -v arbitrator-data:/data ghcr.io/quasialex/arbitrator:0.20.0 \
+podman run --rm -it -v arbitrator-data:/data ghcr.io/quasialex/arbitrator:0.20.1 \
   python -m scripts.create_admin
 podman run -d --name arbitrator \
   --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
   --cap-drop ALL --security-opt no-new-privileges \
   -p 127.0.0.1:8001:8001 -v arbitrator-data:/data \
-  ghcr.io/quasialex/arbitrator:0.20.0
+  ghcr.io/quasialex/arbitrator:0.20.1
 ```
 
 Stop/remove a direct-run container with `podman stop arbitrator` and `podman rm arbitrator`; recreate with the same volume to retain data. The backup examples below use a local image name: substitute the published image reference if you did not build locally. For the smoke script, obtain the source checkout as described above; it is not required for normal installation.
@@ -122,7 +122,7 @@ The container database URL is `sqlite:////data/arbitrator.sqlite3`. Named volume
 Generate a persistent encryption key only if using connector credentials:
 
 ```bash
-podman run --rm localhost/arbitrator:0.20.0 python -c \
+podman run --rm localhost/arbitrator:0.20.1 python -c \
   'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
 ```
 
@@ -137,9 +137,9 @@ Stop the application before copying or replacing the SQLite file. The examples b
 ```bash
 podman stop arbitrator
 umask 077
-podman run --rm -v arbitrator-data:/data:ro localhost/arbitrator:0.20.0 \
+podman run --rm -v arbitrator-data:/data:ro localhost/arbitrator:0.20.1 \
   python -m scripts.verify_sqlite_backup --database /data/arbitrator.sqlite3
-podman run --rm -v arbitrator-data:/data:ro localhost/arbitrator:0.20.0 \
+podman run --rm -v arbitrator-data:/data:ro localhost/arbitrator:0.20.1 \
   python -c 'import sqlite3,tempfile,sys; p=tempfile.mktemp(dir="/tmp"); a=sqlite3.connect("file:/data/arbitrator.sqlite3?mode=ro",uri=True); b=sqlite3.connect(p); a.backup(b); b.close(); a.close(); sys.stdout.buffer.write(open(p,"rb").read())' \
   > arbitrator-backup.sqlite3
 ```
@@ -154,10 +154,10 @@ Restore into a **new disposable named volume** first, never overwrite a live dat
 
 ```bash
 podman volume create arbitrator-restore
-podman run --rm -i -v arbitrator-restore:/data localhost/arbitrator:0.20.0 \
+podman run --rm -i -v arbitrator-restore:/data localhost/arbitrator:0.20.1 \
   python -c 'from pathlib import Path; import sys; p=Path("/data/arbitrator.sqlite3"); assert not p.exists(), "database already exists"; p.write_bytes(sys.stdin.buffer.read())' \
   < arbitrator-backup.sqlite3
-podman run --rm -v arbitrator-restore:/data:ro localhost/arbitrator:0.20.0 \
+podman run --rm -v arbitrator-restore:/data:ro localhost/arbitrator:0.20.1 \
   python -m scripts.verify_sqlite_backup --database /data/arbitrator.sqlite3
 ```
 
@@ -168,23 +168,23 @@ For an upgrade, stop all writers, verify a protected backup, pull/build the new 
 ## Reproduce container validation
 
 ```bash
-CONTAINER_ENGINE=podman python3 scripts/container_smoke.py localhost/arbitrator:0.20.0 --output container-smoke.json
+CONTAINER_ENGINE=podman python3 scripts/container_smoke.py localhost/arbitrator:0.20.1 --output container-smoke.json
 ```
 
 The test creates and removes its own randomized volume and container. It checks startup, release version, non-root execution, login, CSRF-protected fixture loading, expected counts, canonical demo users, replacement-container persistence and SQLite backup verification. It uses no existing data or credentials. CI runs the same test using Docker and separately audits the installed Python packages. Local rootless Podman 5.7.0 validation on 5 December 2026 passed all 15 checks using the v0.20.0 release-branch image, and podman-compose 1.5.0 successfully started a persistent deployment. The maintainer also completed the Docker-format rebuild and final development-branch retest at `5f2390d`: all 15 checks passed and the persistent Compose service restarted with its retained volume. Repeat the smoke test above for subsequent builds.
 
 ## Release procedure
 
-1. Branch from the verified development commit using `release/0.20.0`. Restrict this branch to release engineering and defects.
+1. Branch from the verified development commit using `release/0.20.1`. Restrict this branch to release engineering and defects.
 2. Run pull-request CI (Python 3.11/3.12, complete batched coverage with a 90% minimum line-coverage gate, synthetic evaluation, backup/restore, dependency audit, image build and container smoke).
-3. Review the release branch and perform local Podman smoke testing. Merge to development after review, then promote the verified development commit to main using a pull request.
+3. Review the versioned development candidate and perform local Podman smoke testing. Promote the verified development commit to main using a pull request. Do not tag or publish before the local and CI checks succeed.
 4. After main CI passes, create and push the annotated stable tag against the verified main commit:
 
 ```bash
 git switch main
 git pull --ff-only origin main
-git tag -a v0.20.0 -m "Arbitrator v0.20.0 capstone release"
-git push origin v0.20.0
+git tag -a v0.20.1 -m "Arbitrator v0.20.1 capstone release"
+git push origin v0.20.1
 ```
 
 5. The tag-triggered release workflow reruns verification, checks that the tag matches the package version and is on main, builds and tests the exact image to publish, audits the installed runtime, pushes the versioned GHCR image, and creates the GitHub release with notes and evidence. Repository Actions and package-write access must be enabled. Check package visibility before sharing with assessors. If publication fails, inspect the run before retrying; do not retag an already published version.
