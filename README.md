@@ -138,6 +138,8 @@ To reset **only this disposable database**, stop the server and remove `local_da
 
 The release acceptance tests ([CI evidence](https://github.com/quasialex/Arbitrator/actions/runs/47558716437)) passed 443 tests on each of Python 3.11 and 3.12, with 93.32% application line coverage. The complete coverage script enforces the project minimum of 90%. See [validation](docs/VALIDATION.md#release-coverage-acceptance-criterion) for measurement scope and limitations.
 
+For the post-release source increment, [PR #38 verification](https://github.com/quasialex/Arbitrator/actions/runs/49108224688) passed 521 tests per Python version at 93.36% line coverage. The [service-mapping evaluation](docs/SERVICE_MAPPING_VALIDATION.md) measured 92% precision and 95.83% recall on a separate synthetic stress matrix, with remaining subgroup limitations. These are source-branch results, not measurements of the published v0.20.0 image.
+
 ```bash
 python -m pytest -q
 bash scripts/run_coverage.sh

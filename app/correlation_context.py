@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.models import Observation, ObservationSourceMetadata
 
-FIELDS = ("component_instance", "affected_object", "weakness_id", "correlation_scope")
+FIELDS = ("component_instance", "affected_object", "weakness_id", "correlation_scope",
+          "service_mapping_ref", "service_port_pair")
 
 
 def normalize_context(raw: object) -> dict[str, str]:
@@ -31,6 +32,13 @@ def normalize_context(raw: object) -> dict[str, str]:
             value = value.lower()
             if value not in {"component", "endpoint"}:
                 continue
+        elif key == "service_port_pair":
+            if not re.fullmatch(r"[0-9]{1,5}, *[0-9]{1,5}", value):
+                continue
+            ports = sorted(map(int, value.split(",")))
+            if ports[0] == ports[1] or not 1 <= ports[0] < ports[1] <= 65535:
+                continue
+            value = ",".join(map(str, ports))
         result[key] = value
     return result
 
@@ -92,3 +100,28 @@ def shared_structured_issue(left: dict, right: dict) -> bool:
     return (shared_field(left, right, "correlation_scope")
             and all(shared_field(left, right, key) for key in
                     ("component_instance", "affected_object", "weakness_id")))
+
+
+def shared_service_mapping(left: dict, right: dict, left_location: tuple[str, str, str],
+                           right_location: tuple[str, str, str]) -> bool:
+    """Match an explicitly supplied pair of listeners, never infer topology.
+
+    These are organization-normalized claims with an external evidence reference,
+    not independently verified network configuration or an identity authority.
+    """
+    left_port, left_protocol, left_path = left_location
+    right_port, right_protocol, right_path = right_location
+    if not (left_port.isdecimal() and right_port.isdecimal() and
+            left_protocol == right_protocol and left_protocol in {"tcp", "udp"}):
+        return False
+    ports = sorted((int(left_port), int(right_port)))
+    if not 1 <= ports[0] < ports[1] <= 65535:
+        return False
+    pair = ",".join(map(str, ports))
+    return (
+        shared_structured_issue(left, right)
+        and shared_field(left, right, "service_mapping_ref")
+        and left.get("service_port_pair") == right.get("service_port_pair") == pair
+        and left_path == right_path
+        and (bool(left_path) or left.get("correlation_scope") == "component")
+    )

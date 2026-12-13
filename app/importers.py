@@ -35,6 +35,8 @@ ALIASES = {
     "affected_object": ("affected_object",),
     "weakness_id": ("weakness_id",),
     "correlation_scope": ("correlation_scope",),
+    "service_mapping_ref": ("service_mapping_ref",),
+    "service_port_pair": ("service_port_pair",),
     "cvss_score": ("cvss_score", "cvss_base_score", "cvss"),
     "cvss_version": ("cvss_version",),
     "cvss_vector": ("cvss_vector", "cvss_metrics"),
@@ -173,7 +175,8 @@ def parse_csv(data: bytes, source: str = "generic_csv") -> list[FindingInput]:
                 raise ImportValidationError("Title exceeds 300 characters")
             from app.correlation_context import normalize_context
             context = normalize_context({key: field(key) for key in (
-                "component_instance", "affected_object", "weakness_id", "correlation_scope"
+                "component_instance", "affected_object", "weakness_id", "correlation_scope",
+                "service_mapping_ref", "service_port_pair"
             )})
             metadata = (
                 {"csv_columns": {str(k): str(v or "")[:10000] for k, v in row.items()}}
