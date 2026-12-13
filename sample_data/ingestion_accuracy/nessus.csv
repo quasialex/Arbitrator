@@ -1,0 +1,201 @@
+Host,Name,Risk,Plugin ID,CVE,Port,Protocol,Path,CVSS Base Score,CVSS Version,CVSS Vector,CWE,Plugin Output,Synopsis,Solution,Asset Owner,component_instance,affected_object,weakness_id,correlation_scope,service_mapping_ref,service_port_pair
+ APP-01.Example.Test. , Object authorization vulnerability ,4,94000,cve-2026-94001,443,TCP,/accounts?view=full,9.8,3.1,CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,639,"S001: synthetic evidence, ""quoted"" observation – case 1
+second line",Synthetic assessment of Object authorization vulnerability.,Review and remediate object authorization vulnerability.,Untrusted imported owner,,,,,,
+app-02.example.test, Object authorization vulnerability ,4,94000,cve-2026-94001,443,TCP,/accounts?view=full,9.8,3.1,CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,639,"S002: synthetic evidence, ""quoted"" observation – case 2
+second line",Synthetic assessment of Object authorization vulnerability.,Review and remediate object authorization vulnerability.,Untrusted imported owner,,,,,,
+DB-03.Example.Test, Object authorization vulnerability ,4,94000,cve-2026-94001,443,TCP,/accounts?view=full,9.8,3.1,CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,639,"S003: synthetic evidence, ""quoted"" observation – case 3
+second line",Synthetic assessment of Object authorization vulnerability.,Review and remediate object authorization vulnerability.,Untrusted imported owner,,,,,,
+gateway-04.example.test, Object authorization vulnerability ,4,94000,cve-2026-94001,443,TCP,/accounts?view=full,9.8,3.1,CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,639,"S004: synthetic evidence, ""quoted"" observation – case 4
+second line",Synthetic assessment of Object authorization vulnerability.,Review and remediate object authorization vulnerability.,Untrusted imported owner,,,,,,
+192.0.2.15, Object authorization vulnerability ,4,94000,cve-2026-94001,443,TCP,/accounts?view=full,9.8,3.1,CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,639,"S005: synthetic evidence, ""quoted"" observation – case 5
+second line",Synthetic assessment of Object authorization vulnerability.,Review and remediate object authorization vulnerability.,Untrusted imported owner,,,,,,
+198.51.100.27, Object authorization vulnerability ,4,94000,cve-2026-94001,443,TCP,/accounts?view=full,9.8,3.1,CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,639,"S006: synthetic evidence, ""quoted"" observation – case 6
+second line",Synthetic assessment of Object authorization vulnerability.,Review and remediate object authorization vulnerability.,Untrusted imported owner,,,,,,
+203.0.113.39, Object authorization vulnerability ,4,94000,cve-2026-94001,443,TCP,/accounts?view=full,9.8,3.1,CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,639,"S007: synthetic evidence, ""quoted"" observation – case 7
+second line",Synthetic assessment of Object authorization vulnerability.,Review and remediate object authorization vulnerability.,Untrusted imported owner,,,,,,
+2001:0db8:0:0:0:0:0:8, Object authorization vulnerability ,4,94000,cve-2026-94001,443,TCP,/accounts?view=full,9.8,3.1,CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,639,"S008: synthetic evidence, ""quoted"" observation – case 8
+second line",Synthetic assessment of Object authorization vulnerability.,Review and remediate object authorization vulnerability.,Untrusted imported owner,,,,,,
+2001:db8::9, Object authorization vulnerability ,4,94000,cve-2026-94001,443,TCP,/accounts?view=full,9.8,3.1,CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,639,"S009: synthetic evidence, ""quoted"" observation – case 9
+second line",Synthetic assessment of Object authorization vulnerability.,Review and remediate object authorization vulnerability.,Untrusted imported owner,,,,,,
+SERVICE-10.EXAMPLE.TEST., Object authorization vulnerability ,4,94000,cve-2026-94001,443,TCP,/accounts?view=full,9.8,3.1,CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,639,"S010: synthetic evidence, ""quoted"" observation – case 10
+second line",Synthetic assessment of Object authorization vulnerability.,Review and remediate object authorization vulnerability.,Untrusted imported owner,,,,,,
+ APP-01.Example.Test. , HTTP response header finding ,3,94001,cve-2026-94002; CVE-2026-94003; CVE-2026-94002,80,TCP,/,8.1,3.1,,"79,113","S011: synthetic evidence, ""quoted"" observation – case 1
+second line",Synthetic assessment of HTTP response header finding.,Review and remediate http response header finding.,Untrusted imported owner,,,,,,
+app-02.example.test, HTTP response header finding ,3,94001,cve-2026-94002; CVE-2026-94003; CVE-2026-94002,80,TCP,/,8.1,3.1,,"79,113","S012: synthetic evidence, ""quoted"" observation – case 2
+second line",Synthetic assessment of HTTP response header finding.,Review and remediate http response header finding.,Untrusted imported owner,,,,,,
+DB-03.Example.Test, HTTP response header finding ,3,94001,cve-2026-94002; CVE-2026-94003; CVE-2026-94002,80,TCP,/,8.1,3.1,,"79,113","S013: synthetic evidence, ""quoted"" observation – case 3
+second line",Synthetic assessment of HTTP response header finding.,Review and remediate http response header finding.,Untrusted imported owner,,,,,,
+gateway-04.example.test, HTTP response header finding ,3,94001,cve-2026-94002; CVE-2026-94003; CVE-2026-94002,80,TCP,/,8.1,3.1,,"79,113","S014: synthetic evidence, ""quoted"" observation – case 4
+second line",Synthetic assessment of HTTP response header finding.,Review and remediate http response header finding.,Untrusted imported owner,,,,,,
+192.0.2.15, HTTP response header finding ,3,94001,cve-2026-94002; CVE-2026-94003; CVE-2026-94002,80,TCP,/,8.1,3.1,,"79,113","S015: synthetic evidence, ""quoted"" observation – case 5
+second line",Synthetic assessment of HTTP response header finding.,Review and remediate http response header finding.,Untrusted imported owner,,,,,,
+198.51.100.27, HTTP response header finding ,3,94001,cve-2026-94002; CVE-2026-94003; CVE-2026-94002,80,TCP,/,8.1,3.1,,"79,113","S016: synthetic evidence, ""quoted"" observation – case 6
+second line",Synthetic assessment of HTTP response header finding.,Review and remediate http response header finding.,Untrusted imported owner,,,,,,
+203.0.113.39, HTTP response header finding ,3,94001,cve-2026-94002; CVE-2026-94003; CVE-2026-94002,80,TCP,/,8.1,3.1,,"79,113","S017: synthetic evidence, ""quoted"" observation – case 7
+second line",Synthetic assessment of HTTP response header finding.,Review and remediate http response header finding.,Untrusted imported owner,,,,,,
+2001:0db8:0:0:0:0:0:8, HTTP response header finding ,3,94001,cve-2026-94002; CVE-2026-94003; CVE-2026-94002,80,TCP,/,8.1,3.1,,"79,113","S018: synthetic evidence, ""quoted"" observation – case 8
+second line",Synthetic assessment of HTTP response header finding.,Review and remediate http response header finding.,Untrusted imported owner,,,,,,
+2001:db8::9, HTTP response header finding ,3,94001,cve-2026-94002; CVE-2026-94003; CVE-2026-94002,80,TCP,/,8.1,3.1,,"79,113","S019: synthetic evidence, ""quoted"" observation – case 9
+second line",Synthetic assessment of HTTP response header finding.,Review and remediate http response header finding.,Untrusted imported owner,,,,,,
+SERVICE-10.EXAMPLE.TEST., HTTP response header finding ,3,94001,cve-2026-94002; CVE-2026-94003; CVE-2026-94002,80,TCP,/,8.1,3.1,,"79,113","S020: synthetic evidence, ""quoted"" observation – case 10
+second line",Synthetic assessment of HTTP response header finding.,Review and remediate http response header finding.,Untrusted imported owner,,,,,,
+ APP-01.Example.Test. , Service configuration weakness ,2,94002,cve-2026-94004,8443,TCP,/admin,6.5,3.1,,16,"S021: synthetic evidence, ""quoted"" observation – case 1
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-1,GET /admin:role,CWE-16,endpoint,config:listener-map-1,"8443,9443"
+app-02.example.test, Service configuration weakness ,2,94002,cve-2026-94004,8443,TCP,/admin,6.5,3.1,,16,"S022: synthetic evidence, ""quoted"" observation – case 2
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-2,GET /admin:role,CWE-16,endpoint,config:listener-map-2,"8443,9443"
+DB-03.Example.Test, Service configuration weakness ,2,94002,cve-2026-94004,8443,TCP,/admin,6.5,3.1,,16,"S023: synthetic evidence, ""quoted"" observation – case 3
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-3,GET /admin:role,CWE-16,endpoint,config:listener-map-3,"8443,9443"
+gateway-04.example.test, Service configuration weakness ,2,94002,cve-2026-94004,8443,TCP,/admin,6.5,3.1,,16,"S024: synthetic evidence, ""quoted"" observation – case 4
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-4,GET /admin:role,CWE-16,endpoint,config:listener-map-4,"8443,9443"
+192.0.2.15, Service configuration weakness ,2,94002,cve-2026-94004,8443,TCP,/admin,6.5,3.1,,16,"S025: synthetic evidence, ""quoted"" observation – case 5
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-5,GET /admin:role,CWE-16,endpoint,config:listener-map-5,"8443,9443"
+198.51.100.27, Service configuration weakness ,2,94002,cve-2026-94004,8443,TCP,/admin,6.5,3.1,,16,"S026: synthetic evidence, ""quoted"" observation – case 6
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-6,GET /admin:role,CWE-16,endpoint,config:listener-map-6,"8443,9443"
+203.0.113.39, Service configuration weakness ,2,94002,cve-2026-94004,8443,TCP,/admin,6.5,3.1,,16,"S027: synthetic evidence, ""quoted"" observation – case 7
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-7,GET /admin:role,CWE-16,endpoint,config:listener-map-7,"8443,9443"
+2001:0db8:0:0:0:0:0:8, Service configuration weakness ,2,94002,cve-2026-94004,8443,TCP,/admin,6.5,3.1,,16,"S028: synthetic evidence, ""quoted"" observation – case 8
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-8,GET /admin:role,CWE-16,endpoint,config:listener-map-8,"8443,9443"
+2001:db8::9, Service configuration weakness ,2,94002,cve-2026-94004,8443,TCP,/admin,6.5,3.1,,16,"S029: synthetic evidence, ""quoted"" observation – case 9
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-9,GET /admin:role,CWE-16,endpoint,config:listener-map-9,"8443,9443"
+SERVICE-10.EXAMPLE.TEST., Service configuration weakness ,2,94002,cve-2026-94004,8443,TCP,/admin,6.5,3.1,,16,"S030: synthetic evidence, ""quoted"" observation – case 10
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-10,GET /admin:role,CWE-16,endpoint,config:listener-map-10,"8443,9443"
+ APP-01.Example.Test. , Service configuration weakness ,2,94002,cve-2026-94004,9443,TCP,/admin,6.5,3.1,,16,"S031: synthetic evidence, ""quoted"" observation – case 1
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-1,GET /admin:role,CWE-16,endpoint,config:listener-map-1,"9443, 8443"
+app-02.example.test, Service configuration weakness ,2,94002,cve-2026-94004,9443,TCP,/admin,6.5,3.1,,16,"S032: synthetic evidence, ""quoted"" observation – case 2
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-2,GET /admin:role,CWE-16,endpoint,config:listener-map-2,"9443, 8443"
+DB-03.Example.Test, Service configuration weakness ,2,94002,cve-2026-94004,9443,TCP,/admin,6.5,3.1,,16,"S033: synthetic evidence, ""quoted"" observation – case 3
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-3,GET /admin:role,CWE-16,endpoint,config:listener-map-3,"9443, 8443"
+gateway-04.example.test, Service configuration weakness ,2,94002,cve-2026-94004,9443,TCP,/admin,6.5,3.1,,16,"S034: synthetic evidence, ""quoted"" observation – case 4
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-4,GET /admin:role,CWE-16,endpoint,config:listener-map-4,"9443, 8443"
+192.0.2.15, Service configuration weakness ,2,94002,cve-2026-94004,9443,TCP,/admin,6.5,3.1,,16,"S035: synthetic evidence, ""quoted"" observation – case 5
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-5,GET /admin:role,CWE-16,endpoint,config:listener-map-5,"9443, 8443"
+198.51.100.27, Service configuration weakness ,2,94002,cve-2026-94004,9443,TCP,/admin,6.5,3.1,,16,"S036: synthetic evidence, ""quoted"" observation – case 6
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-6,GET /admin:role,CWE-16,endpoint,config:listener-map-6,"9443, 8443"
+203.0.113.39, Service configuration weakness ,2,94002,cve-2026-94004,9443,TCP,/admin,6.5,3.1,,16,"S037: synthetic evidence, ""quoted"" observation – case 7
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-7,GET /admin:role,CWE-16,endpoint,config:listener-map-7,"9443, 8443"
+2001:0db8:0:0:0:0:0:8, Service configuration weakness ,2,94002,cve-2026-94004,9443,TCP,/admin,6.5,3.1,,16,"S038: synthetic evidence, ""quoted"" observation – case 8
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-8,GET /admin:role,CWE-16,endpoint,config:listener-map-8,"9443, 8443"
+2001:db8::9, Service configuration weakness ,2,94002,cve-2026-94004,9443,TCP,/admin,6.5,3.1,,16,"S039: synthetic evidence, ""quoted"" observation – case 9
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-9,GET /admin:role,CWE-16,endpoint,config:listener-map-9,"9443, 8443"
+SERVICE-10.EXAMPLE.TEST., Service configuration weakness ,2,94002,cve-2026-94004,9443,TCP,/admin,6.5,3.1,,16,"S040: synthetic evidence, ""quoted"" observation – case 10
+second line",Synthetic assessment of Service configuration weakness.,Review and remediate service configuration weakness.,Untrusted imported owner,app-instance-10,GET /admin:role,CWE-16,endpoint,config:listener-map-10,"9443, 8443"
+ APP-01.Example.Test. , SSH configuration observation ,1,94004,,22,TCP,,3.9,3.0,,287,"S041: synthetic evidence, ""quoted"" observation – case 1
+second line",Synthetic assessment of SSH configuration observation.,Review and remediate ssh configuration observation.,Untrusted imported owner,,,,,,
+app-02.example.test, SSH configuration observation ,1,94004,,22,TCP,,3.9,3.0,,287,"S042: synthetic evidence, ""quoted"" observation – case 2
+second line",Synthetic assessment of SSH configuration observation.,Review and remediate ssh configuration observation.,Untrusted imported owner,,,,,,
+DB-03.Example.Test, SSH configuration observation ,1,94004,,22,TCP,,3.9,3.0,,287,"S043: synthetic evidence, ""quoted"" observation – case 3
+second line",Synthetic assessment of SSH configuration observation.,Review and remediate ssh configuration observation.,Untrusted imported owner,,,,,,
+gateway-04.example.test, SSH configuration observation ,1,94004,,22,TCP,,3.9,3.0,,287,"S044: synthetic evidence, ""quoted"" observation – case 4
+second line",Synthetic assessment of SSH configuration observation.,Review and remediate ssh configuration observation.,Untrusted imported owner,,,,,,
+192.0.2.15, SSH configuration observation ,1,94004,,22,TCP,,3.9,3.0,,287,"S045: synthetic evidence, ""quoted"" observation – case 5
+second line",Synthetic assessment of SSH configuration observation.,Review and remediate ssh configuration observation.,Untrusted imported owner,,,,,,
+198.51.100.27, SSH configuration observation ,1,94004,,22,TCP,,3.9,3.0,,287,"S046: synthetic evidence, ""quoted"" observation – case 6
+second line",Synthetic assessment of SSH configuration observation.,Review and remediate ssh configuration observation.,Untrusted imported owner,,,,,,
+203.0.113.39, SSH configuration observation ,1,94004,,22,TCP,,3.9,3.0,,287,"S047: synthetic evidence, ""quoted"" observation – case 7
+second line",Synthetic assessment of SSH configuration observation.,Review and remediate ssh configuration observation.,Untrusted imported owner,,,,,,
+2001:0db8:0:0:0:0:0:8, SSH configuration observation ,1,94004,,22,TCP,,3.9,3.0,,287,"S048: synthetic evidence, ""quoted"" observation – case 8
+second line",Synthetic assessment of SSH configuration observation.,Review and remediate ssh configuration observation.,Untrusted imported owner,,,,,,
+2001:db8::9, SSH configuration observation ,1,94004,,22,TCP,,3.9,3.0,,287,"S049: synthetic evidence, ""quoted"" observation – case 9
+second line",Synthetic assessment of SSH configuration observation.,Review and remediate ssh configuration observation.,Untrusted imported owner,,,,,,
+SERVICE-10.EXAMPLE.TEST., SSH configuration observation ,1,94004,,22,TCP,,3.9,3.0,,287,"S050: synthetic evidence, ""quoted"" observation – case 10
+second line",Synthetic assessment of SSH configuration observation.,Review and remediate ssh configuration observation.,Untrusted imported owner,,,,,,
+ APP-01.Example.Test. , DNS service inventory ,0,94005,,53,UDP,,0,3.1,,,"S051: synthetic evidence, ""quoted"" observation – case 1
+second line",Synthetic assessment of DNS service inventory.,Review and remediate dns service inventory.,Untrusted imported owner,,,,,,
+app-02.example.test, DNS service inventory ,0,94005,,53,UDP,,0,3.1,,,"S052: synthetic evidence, ""quoted"" observation – case 2
+second line",Synthetic assessment of DNS service inventory.,Review and remediate dns service inventory.,Untrusted imported owner,,,,,,
+DB-03.Example.Test, DNS service inventory ,0,94005,,53,UDP,,0,3.1,,,"S053: synthetic evidence, ""quoted"" observation – case 3
+second line",Synthetic assessment of DNS service inventory.,Review and remediate dns service inventory.,Untrusted imported owner,,,,,,
+gateway-04.example.test, DNS service inventory ,0,94005,,53,UDP,,0,3.1,,,"S054: synthetic evidence, ""quoted"" observation – case 4
+second line",Synthetic assessment of DNS service inventory.,Review and remediate dns service inventory.,Untrusted imported owner,,,,,,
+192.0.2.15, DNS service inventory ,0,94005,,53,UDP,,0,3.1,,,"S055: synthetic evidence, ""quoted"" observation – case 5
+second line",Synthetic assessment of DNS service inventory.,Review and remediate dns service inventory.,Untrusted imported owner,,,,,,
+198.51.100.27, DNS service inventory ,0,94005,,53,UDP,,0,3.1,,,"S056: synthetic evidence, ""quoted"" observation – case 6
+second line",Synthetic assessment of DNS service inventory.,Review and remediate dns service inventory.,Untrusted imported owner,,,,,,
+203.0.113.39, DNS service inventory ,0,94005,,53,UDP,,0,3.1,,,"S057: synthetic evidence, ""quoted"" observation – case 7
+second line",Synthetic assessment of DNS service inventory.,Review and remediate dns service inventory.,Untrusted imported owner,,,,,,
+2001:0db8:0:0:0:0:0:8, DNS service inventory ,0,94005,,53,UDP,,0,3.1,,,"S058: synthetic evidence, ""quoted"" observation – case 8
+second line",Synthetic assessment of DNS service inventory.,Review and remediate dns service inventory.,Untrusted imported owner,,,,,,
+2001:db8::9, DNS service inventory ,0,94005,,53,UDP,,0,3.1,,,"S059: synthetic evidence, ""quoted"" observation – case 9
+second line",Synthetic assessment of DNS service inventory.,Review and remediate dns service inventory.,Untrusted imported owner,,,,,,
+SERVICE-10.EXAMPLE.TEST., DNS service inventory ,0,94005,,53,UDP,,0,3.1,,,"S060: synthetic evidence, ""quoted"" observation – case 10
+second line",Synthetic assessment of DNS service inventory.,Review and remediate dns service inventory.,Untrusted imported owner,,,,,,
+ APP-01.Example.Test. , Legacy service policy ,2,94006,cve-2026-94005,8080,TCP,/legacy,5,2.0,,200,"S061: synthetic evidence, ""quoted"" observation – case 1
+second line",Synthetic assessment of Legacy service policy.,Review and remediate legacy service policy.,Untrusted imported owner,,,,,,
+app-02.example.test, Legacy service policy ,2,94006,cve-2026-94005,8080,TCP,/legacy,5,2.0,,200,"S062: synthetic evidence, ""quoted"" observation – case 2
+second line",Synthetic assessment of Legacy service policy.,Review and remediate legacy service policy.,Untrusted imported owner,,,,,,
+DB-03.Example.Test, Legacy service policy ,2,94006,cve-2026-94005,8080,TCP,/legacy,5,2.0,,200,"S063: synthetic evidence, ""quoted"" observation – case 3
+second line",Synthetic assessment of Legacy service policy.,Review and remediate legacy service policy.,Untrusted imported owner,,,,,,
+gateway-04.example.test, Legacy service policy ,2,94006,cve-2026-94005,8080,TCP,/legacy,5,2.0,,200,"S064: synthetic evidence, ""quoted"" observation – case 4
+second line",Synthetic assessment of Legacy service policy.,Review and remediate legacy service policy.,Untrusted imported owner,,,,,,
+192.0.2.15, Legacy service policy ,2,94006,cve-2026-94005,8080,TCP,/legacy,5,2.0,,200,"S065: synthetic evidence, ""quoted"" observation – case 5
+second line",Synthetic assessment of Legacy service policy.,Review and remediate legacy service policy.,Untrusted imported owner,,,,,,
+198.51.100.27, Legacy service policy ,2,94006,cve-2026-94005,8080,TCP,/legacy,5,2.0,,200,"S066: synthetic evidence, ""quoted"" observation – case 6
+second line",Synthetic assessment of Legacy service policy.,Review and remediate legacy service policy.,Untrusted imported owner,,,,,,
+203.0.113.39, Legacy service policy ,2,94006,cve-2026-94005,8080,TCP,/legacy,5,2.0,,200,"S067: synthetic evidence, ""quoted"" observation – case 7
+second line",Synthetic assessment of Legacy service policy.,Review and remediate legacy service policy.,Untrusted imported owner,,,,,,
+2001:0db8:0:0:0:0:0:8, Legacy service policy ,2,94006,cve-2026-94005,8080,TCP,/legacy,5,2.0,,200,"S068: synthetic evidence, ""quoted"" observation – case 8
+second line",Synthetic assessment of Legacy service policy.,Review and remediate legacy service policy.,Untrusted imported owner,,,,,,
+2001:db8::9, Legacy service policy ,2,94006,cve-2026-94005,8080,TCP,/legacy,5,2.0,,200,"S069: synthetic evidence, ""quoted"" observation – case 9
+second line",Synthetic assessment of Legacy service policy.,Review and remediate legacy service policy.,Untrusted imported owner,,,,,,
+SERVICE-10.EXAMPLE.TEST., Legacy service policy ,2,94006,cve-2026-94005,8080,TCP,/legacy,5,2.0,,200,"S070: synthetic evidence, ""quoted"" observation – case 10
+second line",Synthetic assessment of Legacy service policy.,Review and remediate legacy service policy.,Untrusted imported owner,,,,,,
+ APP-01.Example.Test. , Modern service input handling ,3,94007,cve-2026-94006,9000,TCP,/submit,8,4.0,,20,"S071: synthetic evidence, ""quoted"" observation – case 1
+second line",Synthetic assessment of Modern service input handling.,Review and remediate modern service input handling.,Untrusted imported owner,,,,,,
+app-02.example.test, Modern service input handling ,3,94007,cve-2026-94006,9000,TCP,/submit,8,4.0,,20,"S072: synthetic evidence, ""quoted"" observation – case 2
+second line",Synthetic assessment of Modern service input handling.,Review and remediate modern service input handling.,Untrusted imported owner,,,,,,
+DB-03.Example.Test, Modern service input handling ,3,94007,cve-2026-94006,9000,TCP,/submit,8,4.0,,20,"S073: synthetic evidence, ""quoted"" observation – case 3
+second line",Synthetic assessment of Modern service input handling.,Review and remediate modern service input handling.,Untrusted imported owner,,,,,,
+gateway-04.example.test, Modern service input handling ,3,94007,cve-2026-94006,9000,TCP,/submit,8,4.0,,20,"S074: synthetic evidence, ""quoted"" observation – case 4
+second line",Synthetic assessment of Modern service input handling.,Review and remediate modern service input handling.,Untrusted imported owner,,,,,,
+192.0.2.15, Modern service input handling ,3,94007,cve-2026-94006,9000,TCP,/submit,8,4.0,,20,"S075: synthetic evidence, ""quoted"" observation – case 5
+second line",Synthetic assessment of Modern service input handling.,Review and remediate modern service input handling.,Untrusted imported owner,,,,,,
+198.51.100.27, Modern service input handling ,3,94007,cve-2026-94006,9000,TCP,/submit,8,4.0,,20,"S076: synthetic evidence, ""quoted"" observation – case 6
+second line",Synthetic assessment of Modern service input handling.,Review and remediate modern service input handling.,Untrusted imported owner,,,,,,
+203.0.113.39, Modern service input handling ,3,94007,cve-2026-94006,9000,TCP,/submit,8,4.0,,20,"S077: synthetic evidence, ""quoted"" observation – case 7
+second line",Synthetic assessment of Modern service input handling.,Review and remediate modern service input handling.,Untrusted imported owner,,,,,,
+2001:0db8:0:0:0:0:0:8, Modern service input handling ,3,94007,cve-2026-94006,9000,TCP,/submit,8,4.0,,20,"S078: synthetic evidence, ""quoted"" observation – case 8
+second line",Synthetic assessment of Modern service input handling.,Review and remediate modern service input handling.,Untrusted imported owner,,,,,,
+2001:db8::9, Modern service input handling ,3,94007,cve-2026-94006,9000,TCP,/submit,8,4.0,,20,"S079: synthetic evidence, ""quoted"" observation – case 9
+second line",Synthetic assessment of Modern service input handling.,Review and remediate modern service input handling.,Untrusted imported owner,,,,,,
+SERVICE-10.EXAMPLE.TEST., Modern service input handling ,3,94007,cve-2026-94006,9000,TCP,/submit,8,4.0,,20,"S080: synthetic evidence, ""quoted"" observation – case 10
+second line",Synthetic assessment of Modern service input handling.,Review and remediate modern service input handling.,Untrusted imported owner,,,,,,
+ APP-01.Example.Test. , Unversioned assessment score ,1,94008,,,,,3.1,,,,"S081: synthetic evidence, ""quoted"" observation – case 1
+second line",Synthetic assessment of Unversioned assessment score.,Review and remediate unversioned assessment score.,Untrusted imported owner,,,,,,
+app-02.example.test, Unversioned assessment score ,1,94008,,,,,3.1,,,,"S082: synthetic evidence, ""quoted"" observation – case 2
+second line",Synthetic assessment of Unversioned assessment score.,Review and remediate unversioned assessment score.,Untrusted imported owner,,,,,,
+DB-03.Example.Test, Unversioned assessment score ,1,94008,,,,,3.1,,,,"S083: synthetic evidence, ""quoted"" observation – case 3
+second line",Synthetic assessment of Unversioned assessment score.,Review and remediate unversioned assessment score.,Untrusted imported owner,,,,,,
+gateway-04.example.test, Unversioned assessment score ,1,94008,,,,,3.1,,,,"S084: synthetic evidence, ""quoted"" observation – case 4
+second line",Synthetic assessment of Unversioned assessment score.,Review and remediate unversioned assessment score.,Untrusted imported owner,,,,,,
+192.0.2.15, Unversioned assessment score ,1,94008,,,,,3.1,,,,"S085: synthetic evidence, ""quoted"" observation – case 5
+second line",Synthetic assessment of Unversioned assessment score.,Review and remediate unversioned assessment score.,Untrusted imported owner,,,,,,
+198.51.100.27, Unversioned assessment score ,1,94008,,,,,3.1,,,,"S086: synthetic evidence, ""quoted"" observation – case 6
+second line",Synthetic assessment of Unversioned assessment score.,Review and remediate unversioned assessment score.,Untrusted imported owner,,,,,,
+203.0.113.39, Unversioned assessment score ,1,94008,,,,,3.1,,,,"S087: synthetic evidence, ""quoted"" observation – case 7
+second line",Synthetic assessment of Unversioned assessment score.,Review and remediate unversioned assessment score.,Untrusted imported owner,,,,,,
+2001:0db8:0:0:0:0:0:8, Unversioned assessment score ,1,94008,,,,,3.1,,,,"S088: synthetic evidence, ""quoted"" observation – case 8
+second line",Synthetic assessment of Unversioned assessment score.,Review and remediate unversioned assessment score.,Untrusted imported owner,,,,,,
+2001:db8::9, Unversioned assessment score ,1,94008,,,,,3.1,,,,"S089: synthetic evidence, ""quoted"" observation – case 9
+second line",Synthetic assessment of Unversioned assessment score.,Review and remediate unversioned assessment score.,Untrusted imported owner,,,,,,
+SERVICE-10.EXAMPLE.TEST., Unversioned assessment score ,1,94008,,,,,3.1,,,,"S090: synthetic evidence, ""quoted"" observation – case 10
+second line",Synthetic assessment of Unversioned assessment score.,Review and remediate unversioned assessment score.,Untrusted imported owner,,,,,,
+ APP-01.Example.Test. , Reported severity discrepancy ,3,94009,cve-2026-94007,443,TCP,/reports,5.5,3.1,,89,"S091: synthetic evidence, ""quoted"" observation – case 1
+second line",Synthetic assessment of Reported severity discrepancy.,Review and remediate reported severity discrepancy.,Untrusted imported owner,,,,,,
+app-02.example.test, Reported severity discrepancy ,3,94009,cve-2026-94007,443,TCP,/reports,5.5,3.1,,89,"S092: synthetic evidence, ""quoted"" observation – case 2
+second line",Synthetic assessment of Reported severity discrepancy.,Review and remediate reported severity discrepancy.,Untrusted imported owner,,,,,,
+DB-03.Example.Test, Reported severity discrepancy ,3,94009,cve-2026-94007,443,TCP,/reports,5.5,3.1,,89,"S093: synthetic evidence, ""quoted"" observation – case 3
+second line",Synthetic assessment of Reported severity discrepancy.,Review and remediate reported severity discrepancy.,Untrusted imported owner,,,,,,
+gateway-04.example.test, Reported severity discrepancy ,3,94009,cve-2026-94007,443,TCP,/reports,5.5,3.1,,89,"S094: synthetic evidence, ""quoted"" observation – case 4
+second line",Synthetic assessment of Reported severity discrepancy.,Review and remediate reported severity discrepancy.,Untrusted imported owner,,,,,,
+192.0.2.15, Reported severity discrepancy ,3,94009,cve-2026-94007,443,TCP,/reports,5.5,3.1,,89,"S095: synthetic evidence, ""quoted"" observation – case 5
+second line",Synthetic assessment of Reported severity discrepancy.,Review and remediate reported severity discrepancy.,Untrusted imported owner,,,,,,
+198.51.100.27, Reported severity discrepancy ,3,94009,cve-2026-94007,443,TCP,/reports,5.5,3.1,,89,"S096: synthetic evidence, ""quoted"" observation – case 6
+second line",Synthetic assessment of Reported severity discrepancy.,Review and remediate reported severity discrepancy.,Untrusted imported owner,,,,,,
+203.0.113.39, Reported severity discrepancy ,3,94009,cve-2026-94007,443,TCP,/reports,5.5,3.1,,89,"S097: synthetic evidence, ""quoted"" observation – case 7
+second line",Synthetic assessment of Reported severity discrepancy.,Review and remediate reported severity discrepancy.,Untrusted imported owner,,,,,,
+2001:0db8:0:0:0:0:0:8, Reported severity discrepancy ,3,94009,cve-2026-94007,443,TCP,/reports,5.5,3.1,,89,"S098: synthetic evidence, ""quoted"" observation – case 8
+second line",Synthetic assessment of Reported severity discrepancy.,Review and remediate reported severity discrepancy.,Untrusted imported owner,,,,,,
+2001:db8::9, Reported severity discrepancy ,3,94009,cve-2026-94007,443,TCP,/reports,5.5,3.1,,89,"S099: synthetic evidence, ""quoted"" observation – case 9
+second line",Synthetic assessment of Reported severity discrepancy.,Review and remediate reported severity discrepancy.,Untrusted imported owner,,,,,,
+SERVICE-10.EXAMPLE.TEST., Reported severity discrepancy ,3,94009,cve-2026-94007,443,TCP,/reports,5.5,3.1,,89,"S100: synthetic evidence, ""quoted"" observation – case 10
+second line",Synthetic assessment of Reported severity discrepancy.,Review and remediate reported severity discrepancy.,Untrusted imported owner,,,,,,

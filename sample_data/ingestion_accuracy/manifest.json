@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "scope": "Developer-authored, stratified synthetic valid-record corpus. Ten fixed scenario families across ten shared asset identities in each core format; no production records and no statistical claim of representativeness. Raw exports and expected values frozen before execution. Scores and identifiers are illustrative synthetic values, not calculated vulnerability assessments.",
+  "valid_records": 300,
+  "expected_assets": 10,
+  "sources": [
+    {
+      "source": "generic_csv",
+      "input": "generic.csv",
+      "expected": "generic.expected.json",
+      "valid_records": 100
+    },
+    {
+      "source": "nessus_csv",
+      "input": "nessus.csv",
+      "expected": "nessus.expected.json",
+      "valid_records": 100
+    },
+    {
+      "source": "nuclei_jsonl",
+      "input": "nuclei.jsonl",
+      "expected": "nuclei.expected.json",
+      "valid_records": 100
+    }
+  ]
+}
