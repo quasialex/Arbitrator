@@ -15,4 +15,20 @@ The report includes fixture digests, exact record failures and reasons, per-sour
 
 ## Scope and limitations
 
-This corpus provides a reproducible synthetic proxy for representative format coverage; it cannot establish a statistically representative real-world ingestion accuracy rate. Repeated scenario families are intentionally stratified and not independent samples. Genuine authorized vendor exports, additional formats, scale/load and independent field validation remain outside this experiment. No claim is made for independent validation or operational security assurance. The result remains pending until actual execution.
+This corpus provides a reproducible synthetic proxy for representative format coverage; it cannot establish a statistically representative real-world ingestion accuracy rate. Repeated scenario families are intentionally stratified and not independent samples. Genuine authorized vendor exports, additional formats, scale/load and independent field validation remain outside this experiment. No claim is made for independent validation or operational security assurance. The results below are measured on the cited source commit, not a released container.
+
+
+## Measured result (13 December 2026)
+
+[PR #38 verification run 49113163255](https://github.com/quasialex/Arbitrator/actions/runs/49113163255), commit `f37733cc8ef6690c7ecd178e0176ab39f2fd2f27`, passed both Python jobs (3.11 and 3.12) and the container job. Each Python job independently reproduced the maintainer's native local result:
+
+| Format | Required | Valid records | Correct | Incorrect | Accuracy | Result |
+|---|---:|---:|---:|---:|---:|---|
+| Generic CSV | ≥95% | 100 | 100 | 0 | 100% | Pass |
+| Nessus CSV | ≥95% | 100 | 100 | 0 | 100% | Pass |
+| Nuclei JSONL | ≥95% | 100 | 100 | 0 | 100% | Pass |
+| Overall | ≥95% | 300 | 300 | 0 | 100% | Pass |
+
+Manifest SHA-256: `5364aef40b3cf62568f62ed9a5f5beef136f994cc4e642c46a298dfa390a9126`. All 16 integrity checks passed; no unexpected observations or retest mismatches occurred. Final database counts: 10 assets, 27 source-scoped vulnerability definitions, 300 tracked findings, six batches, 600 observations and 600 observation metadata records. Duplicate replay did not increment counts; invalid-only and mixed valid/invalid uploads were rejected without persistent writes. The 300 retest observations are not part of the baseline accuracy denominator.
+
+Both Python jobs passed 526 regression tests and covered 3,416 of 3,658 application statements (93.38%; 242 missed). No application fix was needed for this corpus. FR-01 is met on the controlled synthetic corpus, not established on independently sourced operational data. No production accuracy or statistical generalization is claimed.

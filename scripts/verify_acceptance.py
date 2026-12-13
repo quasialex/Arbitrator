@@ -225,7 +225,27 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     for row in report["requirements"]:
-        print(f'{row["requirement"]:14} {row["status"]:13} {row["target"]}')
+        ident, actual = row["requirement"], row["actual"]
+        if ident == "FR-01":
+            a = actual["aggregate"]
+            detail = f'{a["correct_records"]}/{a["valid_records"]} records ({a["accuracy"]:.2%}); ' + ", ".join(
+                f'{f["source"]}: {f["accuracy"]:.2%}' for f in actual["formats"])
+        elif ident == "FR-03":
+            detail = "; ".join(f'{name}: precision {actual[name]["precision"]:.2%}, recall {actual[name]["recall"]:.2%}'
+                               for name in ("raw", "enriched", "stress"))
+        elif ident == "NFR-01":
+            detail = f'{actual["records"]} records; import {actual["import_ms"]:.2f} ms; matching {actual["matching_ms"]:.2f} ms'
+        elif ident == "NFR-03":
+            detail = f'Backup restored: {actual["backup"]["restored"]}; foreign-key violations: {actual["backup"]["foreign_key_violations"]}'
+        elif ident == "QA-COVERAGE":
+            detail = f'{actual["ratio"]:.2%} ({actual["covered"]}/{actual["total"]})' if actual["ratio"] is not None else "Not measured"
+        elif ident == "QA-REGRESSION":
+            detail = f'{actual["passed"]}/{actual["executed"]} tests passed'
+        else:
+            detail = f'{sum(c["passed"] for c in actual)}/{len(actual)} named checks passed'
+        print(f'{ident:14} {row["status"]:13} {row["target"]}')
+        print(f'  Actual: {detail}')
+        print(f'  Scope: {row["scope"]}')
     print("Automated gate:", "PASS" if report["automated_gate_passed"] else "FAIL")
     print("Full report:", args.output)
     if args.require_target and not report["automated_gate_passed"]:

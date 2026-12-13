@@ -27,3 +27,5 @@ The script executes the regression suite, 300-record ingestion fidelity evaluati
 | QA regression | All collected automated tests pass |
 
 The automated gate is not a declaration of independent security or field validation. The synthetic ingestion corpus and stress fixtures are developer-authored. The earlier conditional correlation results, remaining subgroup failures and the original raw challenge remain visible. Manual usability assessment, genuine operational exports, live provider integrations and independent security review are explicit future work. No additional application features are required by this consolidation.
+
+The console prints each requirement's threshold, measured result, scope and status. JSON retains the detailed test names and individual outcomes. A missing coverage measurement is explicitly marked NOT MEASURED; use the documented --with-coverage command for a complete local run.
