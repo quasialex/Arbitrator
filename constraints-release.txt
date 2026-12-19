@@ -22,7 +22,7 @@ pycparser==3.12
 pydantic==2.14.4
 pydantic-core==2.50.5
 python-multipart==0.0.34
-regex==2026.12.2
+regex==2026.12.10
 soupsieve==4.1.4
 sqlalchemy==2.1.10
 starlette==1.10.0
