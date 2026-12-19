@@ -23,7 +23,7 @@ pydantic==2.14.4
 pydantic-core==2.50.5
 python-multipart==0.0.34
 regex==2026.12.2
-soupsieve==4.1.4
+soupsieve==4.1.5
 sqlalchemy==2.1.10
 starlette==1.10.0
 truststore==0.10.5
